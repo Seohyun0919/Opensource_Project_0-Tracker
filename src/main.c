@@ -1,4 +1,3 @@
-
 #include "raylib.h"
 #include "ui_color.h"
 #include "gui.h"
@@ -8,444 +7,210 @@
 static Font font;
 static Texture2D uwang;
 
-// 메뉴 이름
+// 화면 번호: 기존 gui_begin()에서 사용하는 번호 유지
+typedef enum {
+    SCREEN_MENU = 0, SCREEN_SETUP, SCREEN_HISTORY,
+    SCREEN_LEVEL, SCREEN_KEYWORD, SCREEN_FLOW
+} Screen;
+
+// 메뉴 이름과 버튼 영역
 static const char* menus[] = {
-    "공부 시작",
-    "학습 기록",
-    "Level",
-    "키워드 설정",
-    "Exit"
+    "공부 시작", "학습 기록", "Level", "키워드 설정", "Exit"
+};
+static const Rectangle menu_rects[] = {
+    {395, 44, 379, 100}, {395, 160, 379, 62},
+    {395, 235, 379, 62}, {395, 310, 379, 62},
+    {395, 395, 379, 50}
 };
 
-// 가운데 정렬 텍스트
-static void center_text(const char* text, int y,
-                        int size, Color color) {
-
-    Vector2 t = MeasureTextEx(
-        font, text, size, UI_FONT_SPACING
-    );
-
-    DrawTextEx(
-        font, text,
-        (Vector2){(UI_WIDTH - t.x) / 2, y},
-        size, UI_FONT_SPACING, color
-    );
+// 지정한 x 좌표를 기준으로 텍스트 가운데 정렬
+static void center_text(const char* text, float x, float y,
+                        float size, float spacing, Color color) {
+    Vector2 t = MeasureTextEx(font, text, size, spacing);
+    DrawTextEx(font, text, (Vector2){x - t.x / 2, y}, size, spacing, color);
 }
 
-// 공통 버튼
+// 공통 버튼 출력 및 클릭 확인 (임시 화면용)
 static int button(Rectangle r, const char* text) {
-
-    int hover = CheckCollisionPointRec(
-        GetMousePosition(), r
-    );
-
-    DrawRectangleRounded(
-        r, UI_ROUNDNESS, 10,
-        hover ? UI_HOVER : UI_SURFACE
-    );
-
-    DrawTextEx(
-        font, text,
-        (Vector2){
-            r.x + 20,
-            r.y + (r.height - UI_FONT_BODY) / 2
-        },
-        UI_FONT_BODY,
-        UI_FONT_SPACING,
-        UI_TEXT
-    );
-
-    return hover &&
-           IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    int hover = CheckCollisionPointRec(GetMousePosition(), r);
+    DrawRectangleRounded(r, UI_ROUNDNESS, 10, hover ? UI_HOVER : UI_SURFACE);
+    Vector2 pos = {r.x + 20, r.y + (r.height - UI_FONT_BODY) / 2};
+    DrawTextEx(font, text, pos, UI_FONT_BODY, UI_FONT_SPACING, UI_TEXT);
+    return hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
 
 // 상단 헤더
 static void header(const char* title) {
-
-    DrawRectangleRounded(
-        (Rectangle){24, 24, 752, 88},
-        0.25f, 10, UI_PRIMARY
-    );
-
-    center_text(
-        title, 34,
-        UI_FONT_TITLE, UI_WHITE
-    );
-
-    center_text(
-        "Your personal study tracker",
-        80, UI_FONT_SMALL, UI_SUBTEXT
-    );
+    DrawRectangleRounded((Rectangle){24, 24, 752, 88}, 0.25f, 10, UI_PRIMARY);
+    center_text(title, UI_WIDTH / 2.0f, 34, UI_FONT_TITLE, UI_FONT_SPACING, UI_WHITE);
+    center_text("Your personal study tracker", UI_WIDTH / 2.0f, 80,
+                UI_FONT_SMALL, UI_FONT_SPACING, UI_SUBTEXT);
 }
 
-// 우왕이 사진 출력
-static void draw_uwang(void) {
-
-    if (uwang.id == 0)
-        return;
-
-    // 사진 원본 비율 유지
-    float sx = 300.0f / uwang.width;
-    float sy = 250.0f / uwang.height;
-    float scale = sx < sy ? sx : sy;
-
-    DrawTextureEx(
-        uwang,
-        (Vector2){
-            585 - uwang.width * scale / 2,
-            250 - uwang.height * scale / 2
-        },
-        0.0f, scale, WHITE
-    );
-}
-
-// 폰트 초기화
+// 폰트 초기화: 영문, 숫자, 특수문자, 한글 자모 및 완성형
 static void load_font(void) {
+    int chars[12000], n = 0;
+    for (int i = 32; i <= 126; i++) chars[n++] = i;
+    for (int i = 0x3131; i <= 0x318E; i++) chars[n++] = i;
+    for (int i = 0xAC00; i <= 0xD7A3; i++) chars[n++] = i;
 
-    int chars[12000];
-    int n = 0;
-
-    // 영문, 숫자, 특수문자
-    for (int i = 32; i <= 126; i++)
-        chars[n++] = i;
-
-    // 한글 자모
-    for (int i = 0x3131; i <= 0x318E; i++)
-        chars[n++] = i;
-
-    // 한글 완성형
-    for (int i = 0xAC00; i <= 0xD7A3; i++)
-        chars[n++] = i;
-
-    font = LoadFontEx(
-        UI_FONT_PATH,
-        64,
-        chars, n
-    );
-
-    SetTextureFilter(
-        font.texture,
-        TEXTURE_FILTER_BILINEAR
-    );
+    font = LoadFontEx(UI_FONT_PATH, 64, chars, n);
+    SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR);
 }
 
-static int draw_main_menu(Font font, Texture2D uwang) {
+// 메인 메뉴 캐릭터: 원본 비율을 유지해 310 x 310 영역에 표시
+static void draw_character(void) {
+    DrawRectangleRounded((Rectangle){26, 26, 345, 428}, 0.14f, 20, UI_HOVER);
+    center_text("0:Tracker", 198.5f, 48, 52, 1, UI_PRIMARY);
 
-    // 왼쪽 캐릭터 배경
-    DrawRectangleRounded(
-        (Rectangle){26, 26, 345, 428},
-        0.14f, 20, UI_HOVER
-    );
+    if (uwang.id == 0) return;
+    float sx = 310.0f / uwang.width;
+    float sy = 310.0f / uwang.height;
+    float scale = sx < sy ? sx : sy;
+    float w = uwang.width * scale, h = uwang.height * scale;
+    DrawTextureEx(uwang, (Vector2){180 - w / 2, 280 - h / 2}, 0, scale, WHITE);
+}
 
-    // 0:Tracker 제목
-    Vector2 t = MeasureTextEx(font, "0:Tracker", 52, 1);
-
-    DrawTextEx(
-        font, "0:Tracker",
-        (Vector2){198.5f - t.x / 2, 48},
-        52, 1, UI_PRIMARY
-    );
-
-    // 우왕이 이미지
-    if (uwang.id != 0) {
-
-        float sx = 310.0f / uwang.width;
-        float sy = 310.0f / uwang.height;
-
-        float scale = sx < sy ? sx : sy;
-
-        float w = uwang.width * scale;
-        float h = uwang.height * scale;
-
-        DrawTextureEx(
-            uwang,
-            (Vector2){
-                180 - w / 2,
-                280 - h / 2
-            },
-            0, scale, WHITE
-        );
+// 메뉴별 아이콘 (기존 좌표와 도형 유지)
+static void draw_menu_icon(int i, Color bg) {
+    switch (i) {
+    case 0: // 공부 시작
+        DrawTriangle((Vector2){430, 77}, (Vector2){430, 111},
+                     (Vector2){459, 94}, UI_WHITE);
+        break;
+    case 1: // 학습 기록
+        DrawRectangleLinesEx((Rectangle){422, 178, 24, 27}, 2.5f, UI_PRIMARY);
+        DrawLine(428, 186, 440, 186, UI_PRIMARY);
+        DrawLine(428, 193, 440, 193, UI_PRIMARY);
+        DrawLine(428, 200, 437, 200, UI_PRIMARY);
+        break;
+    case 2: // Level
+        DrawPoly((Vector2){434, 266}, 6, 17, 0, UI_PRIMARY);
+        DrawLineEx((Vector2){427, 269}, (Vector2){434, 260}, 3, WHITE);
+        DrawLineEx((Vector2){434, 260}, (Vector2){441, 269}, 3, WHITE);
+        break;
+    case 3: // 키워드 설정
+        DrawPoly((Vector2){434, 341}, 8, 15, 0, UI_PRIMARY);
+        DrawCircle(434, 341, 8, bg);
+        DrawCircle(434, 341, 4, UI_PRIMARY);
+        break;
     }
+}
 
-    // 메뉴 버튼 영역
-    Rectangle rects[] = {
-        {395, 44, 379, 100},
-        {395, 160, 379, 62},
-        {395, 235, 379, 62},
-        {395, 310, 379, 62},
-        {395, 395, 379, 50}
-    };
+// 메뉴 오른쪽 화살표
+static void draw_menu_arrow(Rectangle r) {
+    float cy = r.y + r.height / 2;
+    DrawLineEx((Vector2){738, cy - 7}, (Vector2){745, cy}, 2.5f, UI_PRIMARY);
+    DrawLineEx((Vector2){745, cy}, (Vector2){738, cy + 7}, 2.5f, UI_PRIMARY);
+}
 
-    const char* labels[] = {
-        "공부 시작",
-        "학습 기록",
-        "Level",
-        "키워드 설정",
-        "Exit"
-    };
-
+// 메인 메뉴 출력: 클릭한 메뉴 번호(1~5), 없으면 0 반환
+static int draw_main_menu(void) {
+    draw_character();
     int selected = 0;
 
     for (int i = 0; i < 5; i++) {
-
-        Rectangle r = rects[i];
-
-        int hover = CheckCollisionPointRec(
-            GetMousePosition(), r
-        );
-
-        Color bg = i == 0
-            ? (hover ? UI_PRIMARY_DARK : UI_PRIMARY)
-            : (hover ? UI_HOVER : UI_SURFACE);
-
+        Rectangle r = menu_rects[i];
+        int hover = CheckCollisionPointRec(GetMousePosition(), r);
+        Color bg = i == 0 ? (hover ? UI_PRIMARY_DARK : UI_PRIMARY)
+                          : (hover ? UI_HOVER : UI_SURFACE);
         Color fg = i == 0 ? UI_WHITE : UI_TEXT;
+        float size = i == 0 ? 38 : (i == 4 ? 25 : 30);
 
-        // 버튼 배경
+        // 버튼 배경과 글자 위치
         DrawRectangleRounded(r, 0.25f, 20, bg);
-
-        // 글자 크기
-        float size = i == 0 ? 38 : 30;
-
-        if (i == 4)
-            size = 25;
-
-        t = MeasureTextEx(font, labels[i], size, 1);
-
-        // 글자 위치
-        float x = i == 0 || i == 4
-            ? r.x + (r.width - t.x) / 2
-            : 470;
-
+        Vector2 t = MeasureTextEx(font, menus[i], size, 1);
+        float x = (i == 0 || i == 4) ? r.x + (r.width - t.x) / 2 : 470;
         float y = r.y + (r.height - t.y) / 2;
+        DrawTextEx(font, menus[i], (Vector2){x, y}, size, 1, fg);
 
-        DrawTextEx(
-            font, labels[i],
-            (Vector2){x, y},
-            size, 1, fg
-        );
-
-        // 공부 시작 아이콘
-        if (i == 0) {
-
-            DrawTriangle(
-                (Vector2){430, 77},
-                (Vector2){430, 111},
-                (Vector2){459, 94},
-                UI_WHITE
-            );
-        }
-
-        // 학습 기록 아이콘
-        else if (i == 1) {
-
-            DrawRectangleLinesEx(
-                (Rectangle){422, 178, 24, 27},
-                2.5f, UI_PRIMARY
-            );
-
-            DrawLine(428, 186, 440, 186, UI_PRIMARY);
-            DrawLine(428, 193, 440, 193, UI_PRIMARY);
-            DrawLine(428, 200, 437, 200, UI_PRIMARY);
-        }
-
-        // Level 아이콘
-        else if (i == 2) {
-
-            DrawPoly(
-                (Vector2){434, 266},
-                6, 17, 0, UI_PRIMARY
-            );
-
-            DrawLineEx(
-                (Vector2){427, 269},
-                (Vector2){434, 260},
-                3, WHITE
-            );
-
-            DrawLineEx(
-                (Vector2){434, 260},
-                (Vector2){441, 269},
-                3, WHITE
-            );
-        }
-
-        // 키워드 설정 아이콘
-        else if (i == 3) {
-
-            DrawPoly(
-                (Vector2){434, 341},
-                8, 15, 0, UI_PRIMARY
-            );
-
-            DrawCircle(434, 341, 8, bg);
-            DrawCircle(434, 341, 4, UI_PRIMARY);
-        }
-
-        // 오른쪽 화살표
-        if (i >= 1 && i <= 3) {
-
-            float cy = r.y + r.height / 2;
-
-            DrawLineEx(
-                (Vector2){738, cy - 7},
-                (Vector2){745, cy},
-                2.5f, UI_PRIMARY
-            );
-
-            DrawLineEx(
-                (Vector2){745, cy},
-                (Vector2){738, cy + 7},
-                2.5f, UI_PRIMARY
-            );
-        }
-
-        // 버튼 클릭 처리
-        if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
-            selected = i + 1;
+        draw_menu_icon(i, bg);
+        if (i >= 1 && i <= 3) draw_menu_arrow(r);
+        if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) selected = i + 1;
     }
-
     return selected;
 }
 
-// 메인 함수
+// 아직 구현되지 않은 Level 및 키워드 설정 화면
+static int draw_placeholder(Screen screen) {
+    header(menus[screen - 1]);
+    center_text("준비 중", UI_WIDTH / 2.0f, 220,
+                UI_FONT_SUBTITLE, UI_FONT_SPACING, UI_MUTED);
+    return button((Rectangle){36, 397, 728, 52}, "메인으로") || IsKeyPressed(KEY_ESCAPE);
+}
+
 int main(void) {
-
-    // GUI 창 생성
+    // GUI 창 및 아이콘 초기화
     SetConfigFlags(FLAG_MSAA_4X_HINT);
-
-    InitWindow(
-        UI_WIDTH, UI_HEIGHT,
-        "0:Tracker"
-    );
-
+    InitWindow(UI_WIDTH, UI_HEIGHT, "0:Tracker");
     Image icon = LoadImage("assets/icon2.png");
     SetWindowIcon(icon);
     UnloadImage(icon);
-
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);
 
-    // 폰트 불러오기
+    // 폰트, GUI, 키워드 및 캐릭터 이미지 불러오기
     load_font();
     gui_init(font);
     load_keywords();
-
-    // 우왕이 사진 불러오기
     uwang = LoadTexture("assets/uwang.png");
+    if (uwang.id != 0) SetTextureFilter(uwang, TEXTURE_FILTER_BILINEAR);
 
-    if (uwang.id != 0) {
-        SetTextureFilter(
-            uwang,
-            TEXTURE_FILTER_BILINEAR
-        );
-    }
-
-    int screen = 0;
+    Screen screen = SCREEN_MENU;
     int running = 1;
-
     SetupState setup = {0};
     Session plan = {0};
     SessionFlow flow = {0};
 
-    // 메인 반복문
+    // 메인 반복문: 기존 화면별 입력 및 출력 순서 유지
     while (!WindowShouldClose() && running) {
-
         gui_begin(screen);
         ClearBackground(UI_BG);
 
-        // 메인 메뉴
-        if (screen == 0) {    
-            int selected = draw_main_menu(font, uwang);    
-            
-            if (selected == 5) {        
-                running = 0;    
-            }    
-            else if (selected > 0) {        
-                screen = selected;        
-                if (screen == 1)            
-                setup_init(&setup);    
-
-                else if (screen == 2)  
-                history_init();
+        switch (screen) {
+        case SCREEN_MENU: {
+            int selected = draw_main_menu();
+            if (selected == 5) running = 0;
+            else if (selected > 0) {
+                screen = (Screen)selected;
+                if (screen == SCREEN_SETUP) setup_init(&setup);
+                else if (screen == SCREEN_HISTORY) history_init();
             }
+            break;
         }
-
-        // 각 메뉴의 임시 화면
-        // 학습 계획 입력 화면
-        else if (screen == 1) {    
-            setup_draw(&setup);    
-            int result = setup_update(&setup, &plan);    
-            
-            if (result == 1) {        
-                flow_start(&flow, &plan);        
-                screen = 5;    
-            }    
-            else if (result == -1) {        
-                screen = 0;    
-            }
+        case SCREEN_SETUP: {
+            setup_draw(&setup);
+            int result = setup_update(&setup, &plan);
+            if (result == 1) {
+                flow_start(&flow, &plan);
+                screen = SCREEN_FLOW;
+            } else if (result == -1) screen = SCREEN_MENU;
+            break;
         }
-        // 학습 기록 화면
-        else if (screen == 2) {  
-            if (history_update() == -1) {    
-                history_close();      
-                screen = 0;   
-            }
-  
-            else {    
-                history_draw();  
-            }
-        }
-
-        // 학습 진행 및 결과 화면
-        else if (screen == 5) {
-    
+        case SCREEN_HISTORY:
+            if (history_update() == -1) {
+                history_close();
+                screen = SCREEN_MENU;
+            } else history_draw();
+            break;
+        case SCREEN_FLOW:
             flow_update(&flow);
-    
-            if (flow.state == FLOW_DONE) {       
-                screen = 0;    
-            }   
-            else {     
-                flow_draw(&flow);   
-            }
+            if (flow.state == FLOW_DONE) screen = SCREEN_MENU;
+            else flow_draw(&flow);
+            break;
+        case SCREEN_LEVEL:
+        case SCREEN_KEYWORD:
+            if (draw_placeholder(screen)) screen = SCREEN_MENU;
+            break;
         }
-
-
-        // 나머지 메뉴 임시 화면
-
-        else {
-  
-            header(menus[screen - 1]);
-   
-            center_text(        
-                "준비 중",      
-                220,       
-                UI_FONT_SUBTITLE,       
-                UI_MUTED  
-            );
-
-               if (button(      
-                (Rectangle){36, 397, 728, 52},       
-                "메인으로"               
-            ) || IsKeyPressed(KEY_ESCAPE)) {       
-                screen = 0;   
-            }
-        }      
- 
-        gui_end();  
+        gui_end();
     }
 
-    
-    // 이미지 메모리 해제   
-    if (uwang.id != 0)
-        UnloadTexture(uwang);
-
-    // 폰트 메모리 해제
-    if (font.texture.id != GetFontDefault().texture.id)
-        UnloadFont(font);    
-        
-        history_close();
-        gui_close();
-        CloseWindow();
-
+    // 이미지, 폰트, 학습 기록 및 GUI 리소스 해제
+    if (uwang.id != 0) UnloadTexture(uwang);
+    if (font.texture.id != GetFontDefault().texture.id) UnloadFont(font);
+    history_close();
+    gui_close();
+    CloseWindow();
     return 0;
 }
