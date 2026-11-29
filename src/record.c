@@ -105,6 +105,14 @@ int getNextSessionNum(void)
     return max_num + 1;
 }
 
+static void writeSession(FILE* fp, const Session* s)
+{
+    fprintf(fp, "%d\t%s\t", s->session_num, s->date);
+    writeField(fp, s->subject);
+    fprintf(fp, "\t%d\t%d\t%d\t%d\t%d\n", s->goal_min, s->study_sec,
+            s->distract_sec, s->distract_count, s->goal_achieved);
+}
+
 int saveSession(const Session* s)
 {
     FILE* fp;
@@ -112,11 +120,40 @@ int saveSession(const Session* s)
     if (fopen_s(&fp, FILE_SESSIONS, "a") != 0) {
         return 0;
     }
-    fprintf(fp, "%d\t%s\t", s->session_num, s->date);
-    writeField(fp, s->subject);
-    fprintf(fp, "\t%d\t%d\t%d\t%d\t%d\n", s->goal_min, s->study_sec,
-            s->distract_sec, s->distract_count, s->goal_achieved);
+    writeSession(fp, s);
     return finishWrite(fp);
+}
+
+int saveTempSession(const Session* s)
+{
+    FILE* fp;
+
+    if (fopen_s(&fp, FILE_TEMP, "w") != 0) {
+        return 0;
+    }
+    writeSession(fp, s);
+    return finishWrite(fp);
+}
+
+// 형식이 틀린 파일도 여기서 지우지 않음. 지울지는 M1이 정함
+int loadTempSession(Session* s)
+{
+    FILE* fp;
+    char line[LINE_BUF_SIZE];
+    int ok;
+
+    if (fopen_s(&fp, FILE_TEMP, "r") != 0) {
+        return 0;
+    }
+    ok = fgets(line, sizeof(line), fp) != NULL && parseSession(line, s);
+    fclose(fp);
+    return ok;
+}
+
+// M1이 Q 종료 뒤와 저장 뒤에 두 번 부를 수 있어서 파일이 없어도 오류로 보지 않음
+void removeTempSession(void)
+{
+    remove(FILE_TEMP);
 }
 
 int saveWindowLog(int session_num, const WindowLog* log)
