@@ -150,6 +150,12 @@ int loadTempSession(Session* s)
     return ok;
 }
 
+// M1이 Q 종료 뒤와 저장 뒤에 두 번 부를 수 있어서 파일이 없어도 오류로 보지 않음
+void removeTempSession(void)
+{
+    remove(FILE_TEMP);
+}
+
 int saveWindowLog(int session_num, const WindowLog* log)
 {
     FILE* fp;
