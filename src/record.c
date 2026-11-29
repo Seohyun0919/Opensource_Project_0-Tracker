@@ -135,6 +135,21 @@ int saveTempSession(const Session* s)
     return finishWrite(fp);
 }
 
+// 형식이 틀린 파일도 여기서 지우지 않음. 지울지는 M1이 정함
+int loadTempSession(Session* s)
+{
+    FILE* fp;
+    char line[LINE_BUF_SIZE];
+    int ok;
+
+    if (fopen_s(&fp, FILE_TEMP, "r") != 0) {
+        return 0;
+    }
+    ok = fgets(line, sizeof(line), fp) != NULL && parseSession(line, s);
+    fclose(fp);
+    return ok;
+}
+
 int saveWindowLog(int session_num, const WindowLog* log)
 {
     FILE* fp;
