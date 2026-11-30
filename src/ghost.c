@@ -260,24 +260,49 @@ GhostResult finish_ghost(const Session* today)
     return result;
 }
 
-// 고스트 메시지를 팝업창으로 띄움
-// 사용자가 확인을 누를 때까지 다음으로 넘어가지 않음 
-void show_ghost_popup(const char*text)
+// 팝업 스레드가 실행하는 함수
+// 확인을 누를 때까지 이 스레드만 멈추고, 타이머와 학습 이탈 감지는 계속 돌아감 
+static DWORD WINAPI ghost_popup_thread(LPVOID param)
 {
-    // 팝업 창에 넣을 윈도우용 문자열 (한글도 가능)
-    wchar_t wide_text[256];
+    wchar_t* wide_text = (wchar_t*)param;
 
-    // 메시지는 UTF-8 문자열이기 때문에 그대로 넣으면 한글 깨짐
-    // -> MessageBoxW가 읽을 수 있는 윈도우용으로 바꿈 
+    MessageBoxW(NULL, wide_text, L"0:Tracker GHOST", MB_OK | MB_ICONINFORMATION | MB_TOPMOST);
+
+    // show_ghost_popup에서 malloc으로 받은 메모리를 다 사용한 후 돌려줌
+    free(wide_text);
+    return 0;
+}
+
+// 고스트 메세지를 팝업 창으로 띄움
+// 팝업을 별도의 스레드에서 띄움 -> 호출한 쪽 GUI는 멈추지 않음 
+void show_ghost_popup(const char* text)
+{
+    wchar_t* wide_text; // 팝업에 넣을 윈도우용 문자열
+    HANDLE thread; // 새로 만든 스레드의 번호표 
+
+    // 지역 배열은 이 함수가 끝나면 사라지는데, 팝업 스레드는 그 뒤에 문자열을 사용
+    // -> malloc으로 받아서 스레드가 다 쓰고 그리고 나서 free 
+    wide_text = (wchar_t*)malloc(256 * sizeof(wchar_t));
+    if(wide_text == NULL)
+    {
+        return;
+    }
+
+    // UTF-8 메세지를 MessageBoxW가 읽을 수 있는 윈도우용 문자열로 바꿈
     MultiByteToWideChar(CP_UTF8, 0, text, -1, wide_text, 256);
 
-    // 팝업창 띄우기
-    // L"0:Tracker GHOST" : 팝업창 제목 (앞의 L은 윈도우용 문자열)
-    // MB_OK : 확인 버튼
-    // MB_ICONINFORMATION : 정보 아이콘
-    // MB_TOPMOST : 다른 창보다 항상 위에 뜸 
-    MessageBoxW(NULL, wide_text, L"0:Tracker GHOST", MB_OK | MB_ICONINFORMATION | MB_TOPMOST);
+    // 새 스레드를 만들어서 ghost_popup_thread(wide_text)를 실행
+    thread = CreateThread(NULL, 0, ghost_popup_thread, wide_text, 0, NULL);
+    if (thread == NULL)
+    {
+        free(wide_text); // 스레드를 못 만들면 여기서 메모리 돌려줌 
+        return;
+    }
+
+    // 스레드가 끝날 때까지 기다리지 않기 때문에 번호표 바로 닫음 
+    CloseHandle(thread);
 }
+
 
 #ifdef GHOST_TEST
 
@@ -387,6 +412,9 @@ int main(void)
     // 기록이 없는 과목은 "최고 기록 없습니다"가 나오는지 확인 
     printf("\n[기록 없는 과목]\n");
     init_ghost("데이터구조");
+
+    printf("\n팝업을 확인한 뒤 Enter를 누르면 끝납니다.\n");
+    getchar();
 
     printf("================================================\n");
  
