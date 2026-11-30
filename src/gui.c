@@ -32,6 +32,15 @@ static int level_today_earn = 0;
 static int level_today_penalty = 0;
 static int level_today_net = 0;
 
+// 키워드 설정 화면 데이터
+static const Rectangle keyword_input_rect = {36, 112, 574, 52};
+static const Rectangle keyword_add_rect = {624, 112, 140, 52};
+static const Rectangle keyword_back_rect = {24, 24, 55, 50};
+
+// 삭제 확인 팝업 버튼
+static const Rectangle keyword_cancel_rect = {220, 280, 170, 48};
+static const Rectangle keyword_confirm_rect = {410, 280, 170, 48};
+
 static const char* rank_names[6] = {
     "F", "D", "C", "B", "A", "A+"
 };
@@ -886,7 +895,11 @@ void draw_result_screen(
     text_center_at("집중률", 503, 280, 20, UI_MUTED);
 
     // 가운데 구분선
-    DrawLine(585, 196, 585, 351, UI_BORDER);
+    DrawLineEx(   
+        (Vector2){548, 389},  
+        (Vector2){548, 442},  
+        1.5f, UI_BORDER
+    );
 
     // 획득 포인트 제목
     text_center_at("획득 포인트", 674, 207, 21, UI_MUTED);
@@ -901,7 +914,7 @@ void draw_result_screen(
 
     // 누적 포인트
     if (total_points >= 0)
-        snprintf(buf, sizeof(buf), "누적 %d P", total_points);
+        snprintf(buf, sizeof(buf), "현재 %d P", total_points);
     else
         snprintf(buf, sizeof(buf), "포인트 저장 실패");
 
@@ -1023,7 +1036,7 @@ void draw_detail_screen(
     text_right_at(buf, 740, 302, 28, UI_PRIMARY);
 
     // 누적 포인트
-    text("누적 포인트", 430, 350, 22, UI_MUTED);
+    text("현재 포인트", 430, 350, 22, UI_MUTED);
     if (total_points >= 0)
         snprintf(buf, sizeof(buf), "%d P", total_points);
     else
@@ -2159,7 +2172,7 @@ void level_draw(void) {
     // ===== 왼쪽 등급 카드 =====
 
     DrawRectangleRounded(
-        (Rectangle){36, 90, 280, 374},
+        (Rectangle){36, 90, 280, 364},
         0.2f, 20, UI_HOVER
     );
 
@@ -2201,7 +2214,7 @@ void level_draw(void) {
 
             (Rectangle){
                 176 - w / 2,
-                267 - h / 2,
+                262 - h / 2,
                 w, h
             },
 
@@ -2228,7 +2241,7 @@ void level_draw(void) {
             "RANK %s", rank_names[level_rank]
         );
 
-    level_center(buf, 176, 396, 34, UI_PRIMARY);
+    level_center(buf, 176, 382, 34, UI_PRIMARY);
 
     // 하단 안내 문구
     level_center(
@@ -2237,7 +2250,7 @@ void level_draw(void) {
             : level_rank == 5
                 ? "최고 등급을 달성했어요!"
                 : "꾸준히 성장하고 있어요!",
-        176, 436, 18, UI_MUTED
+        176, 414, 18, UI_MUTED
     );
 
     // ===== 누적 포인트 카드 =====
@@ -2247,7 +2260,7 @@ void level_draw(void) {
         0.2f, 20, UI_SURFACE
     );
 
-    text("누적 포인트",
+    text("현재 포인트",
          356, 104, 23, UI_MUTED);
 
     if (level_total_points < 0) {
@@ -2259,7 +2272,7 @@ void level_draw(void) {
 
         snprintf(
             buf, sizeof(buf),
-            "%d P", level_total_points
+            "%d P", level_total_points - rank_points[level_rank]
         );
 
         text(buf, 356, 138, 52, UI_PRIMARY);
@@ -2369,7 +2382,7 @@ void level_draw(void) {
     // ===== 오늘의 포인트 카드 =====
 
     DrawRectangleRounded(
-        (Rectangle){332, 378, 432, 86},
+        (Rectangle){332, 378, 432, 76},
         0.2f, 20, UI_SURFACE
     );
 
@@ -2377,22 +2390,13 @@ void level_draw(void) {
          356, 387, 20, UI_MUTED);
 
     // 오늘 획득 포인트
-    snprintf(
-        buf, sizeof(buf),
-        "획득 +%d P",
-        level_today_earn
-    );
+    snprintf(buf, sizeof(buf),"+%d P", level_today_earn);
+    text(buf, 356, 414, 20, UI_FOCUS);
 
-    text(buf, 356, 411, 19, UI_FOCUS);
 
     // 오늘 차감 포인트
-    snprintf(
-        buf, sizeof(buf),
-        "차감 -%d P",
-        level_today_penalty
-    );
-
-    text(buf, 356, 435, 19, UI_DISTRACT);
+    snprintf(buf, sizeof(buf),"-%d P", level_today_penalty);
+    text(buf, 460, 414, 20, UI_DISTRACT);
 
     // 구분선
     DrawLineEx(
@@ -2403,7 +2407,7 @@ void level_draw(void) {
 
     // 순획득 포인트
     level_right(
-        "순획득 포인트",
+        "획득 포인트",
         740, 387, 20, UI_MUTED
     );
 
@@ -2413,8 +2417,8 @@ void level_draw(void) {
         level_today_net
     );
 
-    level_right(
-        buf, 740, 416, 34,
+    level_right(    
+        buf, 740, 404, 34,   
         level_today_net < 0
             ? UI_DISTRACT
             : UI_PRIMARY
@@ -2431,3 +2435,533 @@ int level_update(void) {
     return 0;
 }
 
+// 키워드 설정 화면
+#define KEYWORD_VISIBLE 4
+
+static char keyword_input[KEYWORD_SIZE];
+static char keyword_message[128];
+
+static int keyword_active = 0;
+static int keyword_scroll = 0;
+static int keyword_delete_index = -1;
+static int keyword_save_error = 0;
+// ===== 키워드 설정 화면 =====
+
+void keyword_ui_init(void) {
+
+    keyword_input[0] = '\0';
+    keyword_message[0] = '\0';
+
+    keyword_active = 0;
+    keyword_scroll = 0;
+    keyword_delete_index = -1;
+    keyword_save_error = 0;
+}
+
+// 키워드 추가 및 저장
+static void keyword_ui_add(void) {
+
+    // 빈 문자열 또는 공백만 입력했는지 확인
+    if (keyword_input[0] == '\0' ||
+        strspn(keyword_input, " \t") == strlen(keyword_input)) {
+
+        strcpy(keyword_message, "키워드를 입력해 주세요.");
+        return;
+    }
+
+    // 중복 키워드 검사
+    for (int i = 0; i < keyword_count(); i++) {
+
+        if (strcmp(keyword_at(i), keyword_input) == 0) {
+
+            strcpy(keyword_message, "이미 등록된 키워드입니다.");
+            return;
+        }
+    }
+
+    // 기존 키워드 추가 함수 호출
+    if (!add_keyword(keyword_input)) {
+
+        strcpy(keyword_message, "키워드 추가에 실패했습니다.");
+        return;
+    }
+
+    // 변경 사항 자동 저장
+    keyword_save_error = !save_keywords();
+
+    if (keyword_save_error)
+        strcpy(keyword_message, "파일 저장에 실패했습니다.");
+    else
+        strcpy(keyword_message, "키워드를 추가했습니다.");
+
+    // 입력창 초기화
+    keyword_input[0] = '\0';
+
+    // 추가한 키워드가 보이도록 스크롤 이동
+    keyword_scroll = keyword_count() - KEYWORD_VISIBLE;
+
+    if (keyword_scroll < 0)
+        keyword_scroll = 0;
+}
+// 키워드 삭제 및 저장
+static void keyword_ui_remove(void) {
+
+    const char* word = keyword_at(keyword_delete_index);
+
+    if (word == NULL) {
+        keyword_delete_index = -1;
+        return;
+    }
+
+    // 삭제 전 기본 키워드인지 확인
+    int is_default =
+        strcmp(word, "YouTube") == 0 ||
+        strcmp(word, "카카오톡") == 0 ||
+        strcmp(word, "Instagram") == 0 ||
+        strcmp(word, "Facebook") == 0;
+
+    // 기존 삭제 함수 호출
+    if (!remove_keyword(word)) {
+
+        strcpy(keyword_message, "키워드 삭제에 실패했습니다.");
+        keyword_delete_index = -1;
+        return;
+    }
+
+    // 변경 사항 자동 저장
+    keyword_save_error = !save_keywords();
+
+    if (keyword_save_error)
+        strcpy(keyword_message, "파일 저장에 실패했습니다.");
+
+    else if (is_default)
+        strcpy(keyword_message, "기본 키워드는 재실행 시 복구됩니다.");
+
+    else
+        strcpy(keyword_message, "키워드를 삭제했습니다.");
+
+    // 삭제 후 스크롤 범위 조정
+    int max_scroll = keyword_count() - KEYWORD_VISIBLE;
+
+    if (max_scroll < 0)
+        max_scroll = 0;
+
+    if (keyword_scroll > max_scroll)
+        keyword_scroll = max_scroll;
+
+    keyword_delete_index = -1;
+}
+
+// 키워드 화면 입력 처리
+int keyword_ui_update(void) {
+
+    // ===== 삭제 확인 팝업 =====
+    if (keyword_delete_index >= 0) {
+
+        if (clicked(keyword_cancel_rect) ||
+            IsKeyPressed(KEY_ESCAPE)) {
+
+            keyword_delete_index = -1;
+        }
+
+        else if (clicked(keyword_confirm_rect)) {
+
+            keyword_ui_remove();
+        }
+
+        return 0;
+    }
+
+    // ===== 뒤로 가기 =====
+    if (clicked(keyword_back_rect) ||
+        IsKeyPressed(KEY_ESCAPE)) {
+
+        return -1;
+    }
+
+    // ===== 입력창 활성화 =====
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+
+        keyword_active = CheckCollisionPointRec(
+            GetMousePosition(),
+            keyword_input_rect
+        );
+    }
+
+    // ===== 키워드 입력 =====
+    if (keyword_active) {
+
+        int ch = GetCharPressed();
+
+        while (ch > 0) {
+
+            int bytes = 0;
+
+            const char* utf8 =
+                CodepointToUTF8(ch, &bytes);
+
+            int len = strlen(keyword_input);
+
+            if (ch >= 32 && ch != 127 &&
+                len + bytes < KEYWORD_SIZE) {
+
+                memcpy(
+                    keyword_input + len,
+                    utf8, bytes
+                );
+
+                keyword_input[len + bytes] = '\0';
+                keyword_message[0] = '\0';
+            }
+
+            ch = GetCharPressed();
+        }
+
+        // Backspace: 한글 UTF-8 문자도 삭제 가능
+        if (IsKeyPressed(KEY_BACKSPACE) ||
+            IsKeyPressedRepeat(KEY_BACKSPACE)) {
+
+            int len = strlen(keyword_input);
+
+            if (len > 0) {
+
+                len--;
+
+                while (len > 0 &&
+                    ((unsigned char)keyword_input[len]
+                    & 0xC0) == 0x80) {
+
+                    len--;
+                }
+
+                keyword_input[len] = '\0';
+            }
+        }
+    }
+
+    // ===== 키워드 추가 =====
+    if (clicked(keyword_add_rect) ||
+        (keyword_active && IsKeyPressed(KEY_ENTER))) {
+
+        keyword_ui_add();
+        keyword_active = 1;
+
+        return 0;
+    }
+
+    // ===== 목록 스크롤 =====
+    Rectangle list_rect = {36, 184, 728, 238};
+
+    if (CheckCollisionPointRec(
+        GetMousePosition(), list_rect)) {
+
+        float wheel = GetMouseWheelMove();
+
+        if (wheel > 0)
+            keyword_scroll--;
+
+        else if (wheel < 0)
+            keyword_scroll++;
+    }
+
+    int max_scroll = keyword_count() - KEYWORD_VISIBLE;
+
+    if (max_scroll < 0)
+        max_scroll = 0;
+
+    if (keyword_scroll < 0)
+        keyword_scroll = 0;
+
+    if (keyword_scroll > max_scroll)
+        keyword_scroll = max_scroll;
+
+    // ===== 삭제 버튼 클릭 =====
+    for (int i = 0; i < KEYWORD_VISIBLE; i++) {
+
+        int index = keyword_scroll + i;
+
+        if (index >= keyword_count())
+            break;
+
+        Rectangle delete_rect = {
+            667, 195 + i * 62, 78, 30
+        };
+
+        if (clicked(delete_rect)) {
+
+            keyword_delete_index = index;
+            return 0;
+        }
+    }
+
+    return 0;
+}
+
+// 키워드 설정 화면 출력
+void keyword_ui_draw(void) {
+
+    char buf[128];
+
+    // 상단 제목 및 뒤로 가기
+    draw_back_arrow(39, 48, 26, 12, 12);
+
+    center_text("이탈 키워드 관리",
+                24, 40, UI_PRIMARY);
+
+    center_text("학습 중 감지할 키워드를 등록하세요.",
+                78, 20, UI_MUTED);
+
+    // ===== 키워드 입력창 =====
+
+    DrawRectangleRounded(
+        keyword_input_rect,
+        0.3f, 20, UI_SURFACE
+    );
+
+    DrawRectangleLinesEx(
+        keyword_input_rect, 1.5f,
+        keyword_active ? UI_PRIMARY : UI_BORDER
+    );
+
+    // 입력창 영역을 벗어나는 글자 숨기기
+    BeginScissorMode(52, 114, 540, 48);
+
+    if (keyword_input[0] == '\0') {
+
+        text("새 키워드를 입력하세요.",
+             56, 127, 22, UI_MUTED);
+    }
+    else {
+
+        text(keyword_input,
+             56, 125, 25, UI_TEXT);
+    }
+
+    // 입력 중 커서 표시
+    if (keyword_active &&
+        (int)(GetTime() * 2) % 2 == 0) {
+
+        Vector2 t = MeasureTextEx(
+            gui_font, keyword_input,
+            25, UI_FONT_SPACING
+        );
+
+        DrawLine(
+            58 + t.x, 124,
+            58 + t.x, 151,
+            UI_PRIMARY
+        );
+    }
+
+    EndScissorMode();
+
+    // ===== 추가 버튼 =====
+
+    int hover = CheckCollisionPointRec(
+        GetMousePosition(), keyword_add_rect
+    );
+
+    DrawRectangleRounded(
+        keyword_add_rect, 0.3f, 20,
+        hover ? UI_PRIMARY_DARK : UI_PRIMARY
+    );
+
+    text_center_xy(
+        "+ 추가", 694, 138, 25, UI_WHITE
+    );
+
+    // ===== 키워드 목록 =====
+
+    int count = keyword_count();
+
+    if (count == 0) {
+
+        center_text(
+            "등록된 키워드가 없습니다.",
+            280, 25, UI_MUTED
+        );
+    }
+
+    // 한 화면에 최대 4개 표시
+    for (int i = 0; i < KEYWORD_VISIBLE; i++) {
+
+        int index = keyword_scroll + i;
+
+        if (index >= count)
+            break;
+
+        int y = 184 + i * 62;
+
+        Rectangle row = {
+            36, y, 728, 52
+        };
+
+        // 키워드 카드
+        DrawRectangleRounded(
+            row, 0.3f, 20, UI_SURFACE
+        );
+
+        // 왼쪽 원형 표시
+        DrawCircle(
+            65, y + 26, 5, UI_PRIMARY
+        );
+
+        // 키워드 문자열
+        const char* word = keyword_at(index);
+
+        if (word != NULL) {
+
+            BeginScissorMode(
+                85, y, 562, 52
+            );
+
+            text(word,
+                 85, y + 12, 25, UI_TEXT);
+
+            EndScissorMode();
+        }
+
+        // 삭제 버튼
+        Rectangle delete_rect = {
+            667, y + 11, 78, 30
+        };
+
+        int delete_hover =
+            CheckCollisionPointRec(
+                GetMousePosition(), delete_rect
+            );
+
+        DrawRectangleRounded(
+            delete_rect, 0.5f, 20,
+            delete_hover ? UI_PRIMARY : UI_HOVER
+        );
+
+        text_center_xy(
+            "삭제", 706, y + 26, 18,
+            delete_hover ? UI_WHITE : UI_PRIMARY
+        );
+    }
+
+    // ===== 스크롤바 =====
+
+    if (count > KEYWORD_VISIBLE) {
+
+        float height =
+            238.0f * KEYWORD_VISIBLE / count;
+
+        float position =
+            238.0f * keyword_scroll / count;
+
+        DrawRectangleRounded(
+            (Rectangle){779, 184, 6, 238},
+            1.0f, 10, UI_BORDER
+        );
+
+        DrawRectangleRounded(
+            (Rectangle){
+                779, 184 + position,
+                6, height
+            },
+            1.0f, 10, UI_PRIMARY
+        );
+    }
+
+    // ===== 하단 안내 =====
+
+    snprintf(
+        buf, sizeof(buf),
+        "등록된 키워드 %d개", count
+    );
+
+    text(buf, 36, 441, 19, UI_MUTED);
+
+    // 추가 및 삭제 결과 메시지
+    if (keyword_message[0] != '\0') {
+
+        text_center_at(
+            keyword_message,
+            425, 441, 16,
+            keyword_save_error
+                ? UI_DISTRACT : UI_PRIMARY
+        );
+    }
+
+    // 자동 저장 상태
+    Color save_color = keyword_save_error
+        ? UI_DISTRACT : UI_FOCUS;
+
+    DrawCircle(685, 451, 4, save_color);
+
+    text_right_at(
+        keyword_save_error
+            ? "저장 실패" : "자동 저장",
+        760, 441, 18, save_color
+    );
+
+    // ===== 삭제 확인 팝업 =====
+
+    if (keyword_delete_index >= 0) {
+
+        // 배경 어둡게 처리
+        DrawRectangle(
+            0, 0, UI_WIDTH, UI_HEIGHT,
+            (Color){0, 0, 0, 100}
+        );
+
+        // 팝업 배경
+        DrawRectangleRounded(
+            (Rectangle){170, 130, 460, 230},
+            0.15f, 20, UI_BG
+        );
+
+        center_text(
+            "키워드를 삭제할까요?",
+            155, 30, UI_PRIMARY
+        );
+
+        const char* word =
+            keyword_at(keyword_delete_index);
+
+        if (word != NULL) {
+
+            BeginScissorMode(
+                190, 195, 420, 42
+            );
+
+            center_text(word,
+                        204, 29, UI_TEXT);
+
+            EndScissorMode();
+        }
+
+        center_text(
+            "삭제한 키워드는 이탈 감지 목록에서 제외됩니다.",
+            245, 16, UI_MUTED
+        );
+
+        // 취소 버튼
+        DrawRectangleRounded(
+            keyword_cancel_rect,
+            0.3f, 20, UI_SURFACE
+        );
+
+        text_center_xy(
+            "취소", 305, 304, 24, UI_TEXT
+        );
+
+        // 삭제 버튼
+        DrawRectangleRounded(
+            keyword_confirm_rect,
+            0.3f, 20,
+            CheckCollisionPointRec(
+                GetMousePosition(),
+                keyword_confirm_rect
+            )
+                ? UI_PRIMARY_DARK : UI_PRIMARY
+        );
+
+        text_center_xy(
+            "삭제", 495, 304, 24, UI_WHITE
+        );
+    }
+}

@@ -84,6 +84,10 @@ int level_update(void);
 void level_draw(void);
 void level_close(void);
 
+// 키워드 설정 화면
+void keyword_ui_init(void);
+int keyword_ui_update(void);
+void keyword_ui_draw(void);
 
 
 #endif

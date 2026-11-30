@@ -176,6 +176,7 @@ int main(void) {
                 if (screen == SCREEN_SETUP) setup_init(&setup);
                 else if (screen == SCREEN_HISTORY) history_init();
                 else if (screen == SCREEN_LEVEL) level_init();
+                else if (screen == SCREEN_KEYWORD) keyword_ui_init();
             }
             break;
         }
@@ -205,7 +206,9 @@ int main(void) {
             } else level_draw();
             break;
         case SCREEN_KEYWORD:
-            if (draw_placeholder(screen)) screen = SCREEN_MENU;
+            if (keyword_ui_update() == -1) {
+                screen = SCREEN_MENU;
+            } else keyword_ui_draw();
             break;
         }
         gui_end();
