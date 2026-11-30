@@ -8,11 +8,37 @@
 #include "ui_color.h"
 #include "keyword.h"
 #include "detect.h"
+#include "point.h"
 
 // main.c에서 불러온 폰트 공유
 static Font gui_font;
 static RenderTexture2D gui_target;
 static int gui_expanded = 0;
+
+// Level 등급별 이미지
+static Texture2D rank_images[6];
+
+// Level 화면 데이터
+static int level_total_points = 0;
+static int level_rank = 0;
+
+static int level_next_points = 0;
+static int level_remaining = 0;
+
+static float level_progress = 0;
+
+// 오늘의 포인트
+static int level_today_earn = 0;
+static int level_today_penalty = 0;
+static int level_today_net = 0;
+
+static const char* rank_names[6] = {
+    "F", "D", "C", "B", "A", "A+"
+};
+
+static const int rank_points[6] = {
+    0, 1000, 5000, 10000, 50000, 100000
+};
 
 void gui_init(Font font) {
     gui_font = font;
@@ -1938,5 +1964,470 @@ void gui_end(void) {
 
 // GUI 메모리 해제
 void gui_close(void) {
+
+    level_close();
+
     UnloadRenderTexture(gui_target);
 }
+
+// ===== Level 화면 =====
+
+// Level 화면 데이터 계산
+static void level_calculate(void) {
+
+    // 누적 포인트 불러오기
+    level_total_points = loadPoints();
+
+    // 현재 등급 계산
+    level_rank = 0;
+
+    for (int i = 0; i < 6; i++) {
+
+        if (level_total_points >= rank_points[i])
+            level_rank = i;
+    }
+
+    // 최고 등급 A+
+    if (level_rank == 5) {
+
+        level_next_points = rank_points[5];
+        level_remaining = 0;
+        level_progress = 1.0f;
+    }
+
+    // 다음 등급 진행률 계산
+    else {
+
+        int current = rank_points[level_rank];
+        int next = rank_points[level_rank + 1];
+
+        level_next_points = next;
+        level_remaining = next - level_total_points;
+
+        level_progress =
+            (float)(level_total_points - current)
+            / (next - current);
+
+        if (level_progress < 0)
+            level_progress = 0;
+    }
+
+    // 오늘의 포인트 초기화
+    level_today_earn = 0;
+    level_today_penalty = 0;
+    level_today_net = 0;
+
+    // 오늘 날짜 구하기
+    time_t now = time(NULL);
+    struct tm* local = localtime(&now);
+
+    if (local == NULL)
+        return;
+
+    char today[11];
+
+    strftime(
+        today, sizeof(today),
+        "%Y-%m-%d", local
+    );
+
+    // 전체 학습 기록 불러오기
+    int count = loadSessions(NULL, 0);
+
+    if (count <= 0)
+        return;
+
+    Session* list = malloc(sizeof(Session) * count);
+
+    if (list == NULL)
+        return;
+
+    int loaded = loadSessions(list, count);
+
+    if (loaded > count)
+        loaded = count;
+
+    // 오늘 저장된 날짜의 기록만 합산
+    for (int i = 0; i < loaded; i++) {
+
+        if (strcmp(list[i].date, today) == 0) {
+
+            level_today_earn +=
+                earn(list[i].study_sec);
+
+            level_today_penalty +=
+                penalty(list[i].distract_sec);
+        }
+    }
+
+    level_today_net =
+        level_today_earn - level_today_penalty;
+
+    free(list);
+}
+
+
+// 등급별 이미지 불러오기
+void level_init(void) {
+
+    char path[128];
+
+    for (int i = 0; i < 6; i++) {
+
+        if (rank_images[i].id != 0)
+            continue;
+
+        snprintf(
+            path, sizeof(path),
+            "assets/rank/%s.png",
+            rank_names[i]
+        );
+
+        if (FileExists(path)) {
+
+            rank_images[i] = LoadTexture(path);
+
+            if (rank_images[i].id != 0)
+                SetTextureFilter(
+                    rank_images[i],
+                    TEXTURE_FILTER_BILINEAR
+                );
+        }
+    }
+
+    // 현재 등급 및 포인트 계산
+    level_calculate();
+}
+
+// 등급별 이미지 메모리 해제
+void level_close(void) {
+
+    for (int i = 0; i < 6; i++) {
+
+        if (rank_images[i].id != 0) {
+
+            UnloadTexture(rank_images[i]);
+
+            rank_images[i] = (Texture2D){0};
+        }
+    }
+}
+// 지정한 위치를 기준으로 가운데 정렬
+static void level_center(
+    const char* str,
+    float x, float y,
+    float size, Color color
+) {
+    Vector2 t = MeasureTextEx(
+        gui_font, str, size, UI_FONT_SPACING
+    );
+
+    text(str, x - t.x / 2, y, size, color);
+}
+
+// 오른쪽 기준 정렬
+static void level_right(
+    const char* str,
+    float x, float y,
+    float size, Color color
+) {
+    Vector2 t = MeasureTextEx(
+        gui_font, str, size, UI_FONT_SPACING
+    );
+
+    text(str, x - t.x, y, size, color);
+}
+
+// Level 화면 출력
+void level_draw(void) {
+
+    char buf[128];
+
+    // 뒤로 가기 화살표
+    DrawLineEx((Vector2){39, 48},
+               (Vector2){65, 48}, 3, UI_PRIMARY);
+
+    DrawLineEx((Vector2){39, 48},
+               (Vector2){51, 36}, 3, UI_PRIMARY);
+
+    DrawLineEx((Vector2){39, 48},
+               (Vector2){51, 60}, 3, UI_PRIMARY);
+
+    // 상단 제목
+    center_text("Level", 24, 44, UI_PRIMARY);
+
+    // ===== 왼쪽 등급 카드 =====
+
+    DrawRectangleRounded(
+        (Rectangle){36, 90, 280, 374},
+        0.2f, 20, UI_HOVER
+    );
+
+    level_center(
+        "RANK",
+        176, 107, 22, UI_PRIMARY
+    );
+
+    // 현재 등급에 해당하는 이미지
+    Texture2D image = rank_images[level_rank];
+
+    if (level_total_points < 0) {
+
+        level_center(
+            "조회 실패",
+            176, 240, 30, UI_MUTED
+        );
+    }
+
+    else if (image.id != 0 &&
+             image.width > 0 &&
+             image.height > 0) {
+
+        // 이미지 가로세로 비율 유지
+        float sx = 250.0f / image.width;
+        float sy = 250.0f / image.height;
+
+        float scale = sx < sy ? sx : sy;
+
+        float w = image.width * scale;
+        float h = image.height * scale;
+
+        DrawTexturePro(
+            image,
+
+            (Rectangle){
+                0, 0, image.width, image.height
+            },
+
+            (Rectangle){
+                176 - w / 2,
+                267 - h / 2,
+                w, h
+            },
+
+            (Vector2){0, 0},
+            0, WHITE
+        );
+    }
+
+    else {
+
+        // 이미지 로딩 실패 시 등급 문자 표시
+        level_center(
+            rank_names[level_rank],
+            176, 195, 110, UI_PRIMARY
+        );
+    }
+
+    // 현재 등급
+    if (level_total_points < 0)
+        snprintf(buf, sizeof(buf), "RANK -");
+    else
+        snprintf(
+            buf, sizeof(buf),
+            "RANK %s", rank_names[level_rank]
+        );
+
+    level_center(buf, 176, 396, 34, UI_PRIMARY);
+
+    // 하단 안내 문구
+    level_center(
+        level_total_points < 0
+            ? "포인트를 확인해 주세요."
+            : level_rank == 5
+                ? "최고 등급을 달성했어요!"
+                : "꾸준히 성장하고 있어요!",
+        176, 436, 18, UI_MUTED
+    );
+
+    // ===== 누적 포인트 카드 =====
+
+    DrawRectangleRounded(
+        (Rectangle){332, 90, 432, 112},
+        0.2f, 20, UI_SURFACE
+    );
+
+    text("누적 포인트",
+         356, 104, 23, UI_MUTED);
+
+    if (level_total_points < 0) {
+
+        text("불러오기 실패",
+             356, 145, 30, UI_DISTRACT);
+    }
+    else {
+
+        snprintf(
+            buf, sizeof(buf),
+            "%d P", level_total_points
+        );
+
+        text(buf, 356, 138, 52, UI_PRIMARY);
+    }
+
+    // ===== 다음 등급 카드 =====
+
+    DrawRectangleRounded(
+        (Rectangle){332, 216, 432, 148},
+        0.2f, 20, UI_SURFACE
+    );
+
+    if (level_total_points < 0) {
+
+        text("등급 정보를 불러올 수 없습니다.",
+             356, 232, 23, UI_MUTED);
+    }
+    else {
+
+        // 다음 등급
+        if (level_rank == 5) {
+
+            text("최고 등급 달성",
+                 356, 230, 25, UI_TEXT);
+
+            level_right(
+                "MAX",
+                740, 230, 27, UI_PRIMARY
+            );
+        }
+        else {
+
+            snprintf(
+                buf, sizeof(buf),
+                "다음 등급 %s",
+                rank_names[level_rank + 1]
+            );
+
+            text(buf, 356, 230, 25, UI_TEXT);
+
+            snprintf(
+                buf, sizeof(buf),
+                "%.1f%%", level_progress * 100
+            );
+
+            level_right(
+                buf, 740, 230, 27, UI_PRIMARY
+            );
+        }
+
+        // 진행률 배경
+        DrawRectangleRounded(
+            (Rectangle){356, 268, 384, 17},
+            1.0f, 20, UI_HOVER
+        );
+
+        // 현재 진행률
+        if (level_progress > 0) {
+
+            DrawRectangleRounded(
+                (Rectangle){
+                    356, 268,
+                    384 * level_progress, 17
+                },
+                1.0f, 20, UI_PRIMARY
+            );
+        }
+
+        if (level_rank == 5) {
+
+            text("100000 P 이상",
+                 356, 295, 23, UI_MUTED);
+
+            text("모든 등급을 달성했습니다!",
+                 356, 328, 21, UI_PRIMARY);
+        }
+        else {
+
+            // 현재 등급 내 진행 포인트
+            int current =
+                level_total_points -
+                rank_points[level_rank];
+
+            int required =
+                level_next_points -
+                rank_points[level_rank];
+
+            snprintf(
+                buf, sizeof(buf),
+                "%d / %d P",
+                current, required
+            );
+
+            text(buf, 356, 295, 23, UI_MUTED);
+
+            // 다음 등급까지 남은 포인트
+            snprintf(
+                buf, sizeof(buf),
+                "다음 등급까지 %d P",
+                level_remaining
+            );
+
+            text(buf, 356, 328, 21, UI_PRIMARY);
+        }
+    }
+
+    // ===== 오늘의 포인트 카드 =====
+
+    DrawRectangleRounded(
+        (Rectangle){332, 378, 432, 86},
+        0.2f, 20, UI_SURFACE
+    );
+
+    text("오늘의 포인트",
+         356, 387, 20, UI_MUTED);
+
+    // 오늘 획득 포인트
+    snprintf(
+        buf, sizeof(buf),
+        "획득 +%d P",
+        level_today_earn
+    );
+
+    text(buf, 356, 411, 19, UI_FOCUS);
+
+    // 오늘 차감 포인트
+    snprintf(
+        buf, sizeof(buf),
+        "차감 -%d P",
+        level_today_penalty
+    );
+
+    text(buf, 356, 435, 19, UI_DISTRACT);
+
+    // 구분선
+    DrawLineEx(
+        (Vector2){548, 394},
+        (Vector2){548, 450},
+        1.5f, UI_BORDER
+    );
+
+    // 순획득 포인트
+    level_right(
+        "순획득 포인트",
+        740, 387, 20, UI_MUTED
+    );
+
+    snprintf(
+        buf, sizeof(buf),
+        "%+d P",
+        level_today_net
+    );
+
+    level_right(
+        buf, 740, 416, 34,
+        level_today_net < 0
+            ? UI_DISTRACT
+            : UI_PRIMARY
+    );
+}
+// Level 화면 입력 처리
+int level_update(void) {
+
+    Rectangle back = {24, 24, 55, 50};
+
+    if (clicked(back) || IsKeyPressed(KEY_ESCAPE))
+        return -1;
+
+    return 0;
+}
+

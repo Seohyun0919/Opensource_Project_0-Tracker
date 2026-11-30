@@ -78,6 +78,12 @@ void gui_begin(int screen);
 void gui_end(void);
 void gui_close(void);
 
+// Level 화면
+void level_init(void);
+int level_update(void);
+void level_draw(void);
+void level_close(void);
+
 
 
 #endif

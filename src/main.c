@@ -175,6 +175,7 @@ int main(void) {
                 screen = (Screen)selected;
                 if (screen == SCREEN_SETUP) setup_init(&setup);
                 else if (screen == SCREEN_HISTORY) history_init();
+                else if (screen == SCREEN_LEVEL) level_init();
             }
             break;
         }
@@ -199,6 +200,10 @@ int main(void) {
             else flow_draw(&flow);
             break;
         case SCREEN_LEVEL:
+            if (level_update() == -1) {
+                screen = SCREEN_MENU;
+            } else level_draw();
+            break;
         case SCREEN_KEYWORD:
             if (draw_placeholder(screen)) screen = SCREEN_MENU;
             break;
