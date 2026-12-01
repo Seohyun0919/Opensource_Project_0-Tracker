@@ -26,5 +26,6 @@ int init_ghost(const char* subject);
 const char* update_ghost(const Session* rec, int elapsed);
 // 공부가 끝나면 부름 
 GhostResult finish_ghost(const Session* today);
+void show_ghost_popup(const char* text);
 #endif
 

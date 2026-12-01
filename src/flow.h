@@ -3,7 +3,7 @@
 
 #include "common.h"
 #include "timer.h"
-
+#include "ghost.h"
 
 
 typedef enum { FLOW_STUDY, FLOW_RESULT, FLOW_DONE } FlowState;
@@ -21,6 +21,7 @@ typedef struct {
     int total_points; // 학습 종료 후 누적 포인트
     int bonus_points;
     AnalysisResult analysis; // 학습 분석 결과
+    GhostResult ghost; // 고스트 모드 결과
 } SessionFlow;
 
 void flow_start(SessionFlow* f, const Session* plan);

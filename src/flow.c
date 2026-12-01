@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include "raylib.h"
 #include "flow.h"
 #include "detect.h"
@@ -58,6 +59,8 @@ void flow_start(SessionFlow* f, const Session* plan) {
     f->last_tick = GetTime();
 
     start_timer(&f->timer, f->last_tick);
+
+    init_ghost(f->rec.subject);
 }
 // 이전 학습 기록 복구
 void flow_resume(SessionFlow* f, const Session* saved) {
@@ -77,6 +80,8 @@ void flow_resume(SessionFlow* f, const Session* saved) {
     f->last_tick = GetTime();
 
     resume_timer(&f->timer, &f->rec, f->last_tick);
+
+    init_ghost(f->rec.subject);
 }
 // 학습 상태 갱신
 void flow_update(SessionFlow* f) {
@@ -101,6 +106,16 @@ void flow_update(SessionFlow* f) {
 
             f->warn_keyword = f->distracting
                 ? detect_current_window() : -1;
+                
+             // 같은 분의 최고 기록과 비교하여 메시지가 있다면 팝업을 띄움 
+             {
+                int elapsed = (int)(now - f->timer.start_time);
+                const char* ghost_text = update_ghost(&f->rec, elapsed);
+
+                if (ghost_text != NULL) {
+                    show_ghost_popup(ghost_text);
+                }
+            }
         }
 // 공부 종료
         if (quit) {
@@ -113,6 +128,9 @@ void flow_update(SessionFlow* f) {
             f->save_ok = saveSession(&f->rec);
             // 저장에 실패하면 임시 파일이 마지막 남은 기록이라 지우지 않음
             if (f->save_ok) removeTempSession();
+
+            // 최고 기록 갱신 여부
+            f->ghost = finish_ghost(&f->rec);
 
             // 학습 분석 결과 저장
             f->analysis = (AnalysisResult){0};
