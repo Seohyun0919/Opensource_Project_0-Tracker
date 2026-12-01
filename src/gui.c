@@ -790,6 +790,53 @@ void draw_study_screen(
     DrawLine(520, 354, 520, 401, UI_BORDER);
 }
 
+// 학습 복구 화면
+void recover_draw(const Session* saved) {
+    char buf[128];
+
+    center_text("이전 학습 기록이 있어요!", 35, 38, UI_PRIMARY);
+    center_text("이어서 학습하시겠어요?", 85, 23, UI_MUTED);
+
+    // 정보 카드 배경
+    DrawRectangleRounded(
+        (Rectangle){36, 130, 728, 264},
+        0.2f, 20, UI_SURFACE
+    );
+
+    // 과목
+    text("과목", 65, 155, 24, UI_MUTED);
+    text_right_at(saved->subject, 735, 155, 25, UI_TEXT);
+
+    // 목표 시간
+    text("목표 시간", 65, 210, 24, UI_MUTED);
+    snprintf(buf, sizeof(buf), "%d분", saved->goal_min);
+    text_right_at(buf, 735, 210, 25, UI_TEXT);
+
+    // 순수 공부 시간
+    text("순수 공부 시간", 65, 265, 24, UI_MUTED);
+    format_time(saved->study_sec, buf, sizeof(buf));
+    text_right_at(buf, 735, 265, 25, UI_PRIMARY);
+
+    // 학습 이탈 시간
+    text("학습 이탈 시간", 65, 320, 24, UI_MUTED);
+    format_time(saved->distract_sec, buf, sizeof(buf));
+    text_right_at(buf, 735, 320, 25, UI_DISTRACT);
+
+    // 하단 버튼
+    result_nav_button(36, "새로 시작", UI_SURFACE, UI_TEXT);
+    result_nav_button(410, "이어서 학습", UI_PRIMARY, UI_WHITE);
+}
+
+// 학습 복구 버튼 입력 처리
+int recover_update(void) {
+    if (clicked((Rectangle){410, 420, 354, 52}))
+        return 1;
+
+    if (clicked((Rectangle){36, 420, 354, 52}))
+        return 2;
+
+    return 0;
+}
 // -----------------------------------------------------------------------------
 // 학습 결과: 요약 및 상세 정보
 // -----------------------------------------------------------------------------

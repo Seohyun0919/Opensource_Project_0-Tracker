@@ -6,7 +6,7 @@ setlocal
 cd /d "%~dp0"
 
 set SRC=src\main.c src\gui.c src\flow.c src\setup.c src\detect.c src\warning.c ^
- src\keyword.c src\record.c src\timer.c src\point.c src\analysis.c
+ src\keyword.c src\record.c src\timer.c src\point.c src\analysis.c src\ghost.c
 
 set LIBS=-Llib -lraylib -lopengl32 -lgdi32 -lwinmm -lgdiplus -lole32 -luser32 -lshell32
 
