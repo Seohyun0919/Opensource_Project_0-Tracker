@@ -4,53 +4,33 @@
         {
             "label": "build-ui",
             "type": "shell",
-            "command": "cl",
-            "args": [
-                "/nologo",
-                "/Zi",
-                "/utf-8",
-                "/Fe:${workspaceFolder}\\tracker.exe",
-                "${workspaceFolder}\\src\\ui-base.c",
-                "${workspaceFolder}\\src\\study_ui.c",
-                "${workspaceFolder}\\src\\timer.c",
-                "${workspaceFolder}\\src\\warning.c",
-                "${workspaceFolder}\\src\\level_ui.c",
-                "${workspaceFolder}\\src\\result_ui.c",
-                "${workspaceFolder}\\src\\detect.c",
-                "${workspaceFolder}\\src\\keyword.c",
-                "${workspaceFolder}\\src\\record.c",
-                "${workspaceFolder}\\src\\setup.c",
-                "${workspaceFolder}\\src\\point.c",
-                "user32.lib"
-            ],
+            "command": "${workspaceFolder}\\build.bat",
             "options": {
-                "cwd": "${workspaceFolder}"
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "cmd.exe",
+                    "args": ["/d", "/c"]
+                }
             },
             "group": {
                 "kind": "build",
                 "isDefault": true
             },
-            "problemMatcher": "$msCompile"
+            "problemMatcher": "$gcc"
         },
         {
-            "label": "C/C++: gcc build active file",
-            "type": "cppbuild",
-            "command": "gcc",
-            "args": [
-                "-fdiagnostics-color=always",
-                "-g",
-                "${file}",
-                "-o",
-                "${fileDirname}\\${fileBasenameNoExtension}.exe"
-            ],
+            "label": "build-debug",
+            "type": "shell",
+            "command": "${workspaceFolder}\\build.bat debug",
             "options": {
-                "cwd": "${fileDirname}"
+                "cwd": "${workspaceFolder}",
+                "shell": {
+                    "executable": "cmd.exe",
+                    "args": ["/d", "/c"]
+                }
             },
-            "problemMatcher": ["$gcc"],
-            "group": {
-                "kind": "build",
-                "isDefault": false
-            }
+            "group": "build",
+            "problemMatcher": "$gcc"
         }
     ]
 }

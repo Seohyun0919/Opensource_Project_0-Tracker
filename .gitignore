@@ -1,7 +1,8 @@
 .vscode/*
 !.vscode/tasks.json
-
+*.o
 *.exe
 *.obj
 *.pdb
 *.ilk
+raylib.dll
