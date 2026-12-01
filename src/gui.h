@@ -36,6 +36,10 @@ void gui_init(Font font);
 
 // 학습 계획 입력 화면
 void setup_init(SetupState* s);
+// 학습 복구 화면
+void recover_draw(const Session* saved);
+int recover_update(void);
+
 int setup_update(SetupState* s, Session* rec);
 void setup_draw(const SetupState* s);
 
