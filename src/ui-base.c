@@ -60,7 +60,7 @@ int main() {
             result_ui(rec.subject, rec.goal_min,
                       rec.study_sec, rec.distract_sec, rec.distract_count,
                       earn(rec.study_sec), penalty(rec.distract_sec),
-                      0,point(rec.study_sec, rec.distract_sec));
+                      bonus(&rec), point(rec.study_sec, rec.distract_sec, bonus(&rec)));
         }
 
        else if (menu == 2) {
