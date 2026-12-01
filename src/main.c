@@ -10,7 +10,8 @@ static Texture2D uwang;
 // 화면 번호: 기존 gui_begin()에서 사용하는 번호 유지
 typedef enum {
     SCREEN_MENU = 0, SCREEN_SETUP, SCREEN_HISTORY,
-    SCREEN_LEVEL, SCREEN_KEYWORD, SCREEN_FLOW
+    SCREEN_LEVEL, SCREEN_KEYWORD, SCREEN_FLOW,
+    SCREEN_RECOVER
 } Screen;
 
 // 메뉴 이름과 버튼 영역
@@ -160,6 +161,7 @@ int main(void) {
     int running = 1;
     SetupState setup = {0};
     Session plan = {0};
+    Session saved = {0};
     SessionFlow flow = {0};
 
     // 메인 반복문: 기존 화면별 입력 및 출력 순서 유지
@@ -173,13 +175,37 @@ int main(void) {
             if (selected == 5) running = 0;
             else if (selected > 0) {
                 screen = (Screen)selected;
-                if (screen == SCREEN_SETUP) setup_init(&setup);
+                if (screen == SCREEN_SETUP) {   
+                    if (loadTempSession(&saved))        
+                        screen = SCREEN_RECOVER;   
+                    else       
+                        setup_init(&setup);
+                }
                 else if (screen == SCREEN_HISTORY) history_init();
                 else if (screen == SCREEN_LEVEL) level_init();
                 else if (screen == SCREEN_KEYWORD) keyword_ui_init();
             }
             break;
         }
+        case SCREEN_RECOVER: {   
+            recover_draw(&saved);   
+            int result = recover_update();
+   
+            // 이어서 학습   
+            if (result == 1) {   
+                flow_resume(&flow, &saved);  
+                screen = SCREEN_FLOW;   
+            }
+   
+            // 새로 시작   
+            else if (result == 2) {       
+                removeTempSession();       
+                setup_init(&setup);      
+                screen = SCREEN_SETUP;   
+            }   
+            break;
+        }
+        
         case SCREEN_SETUP: {
             setup_draw(&setup);
             int result = setup_update(&setup, &plan);

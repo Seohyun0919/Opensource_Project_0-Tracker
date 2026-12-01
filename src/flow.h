@@ -24,6 +24,7 @@ typedef struct {
 } SessionFlow;
 
 void flow_start(SessionFlow* f, const Session* plan);
+void flow_resume(SessionFlow* f, const Session* saved);
 void flow_update(SessionFlow* f);        // 매 프레임 호출
 void flow_draw(const SessionFlow* f);    // BeginDrawing 안에서 호출
 
