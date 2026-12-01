@@ -48,12 +48,14 @@ int main() {
 
        if (menu == 1) {
             Session rec = {0};
+            
+            int resume = recover_ui(&rec);
 
-            if (!setup_run(&rec)) {
+            if (!resume && !setup_run(&rec)) {
                 break;
             }
 
-            study_ui(&rec);
+            study_ui(&rec, resume);
 
             result_ui(rec.subject, rec.goal_min,
                       rec.study_sec, rec.distract_sec, rec.distract_count,

@@ -74,6 +74,7 @@ void flow_update(SessionFlow* f) {
             f->last_tick = now;
 
             update_timer(&f->timer, &f->rec, now);
+            save_temp_if_due(&f->timer, &f->rec, now);
 
             f->distracting =
                 f->rec.distract_sec > f->prev_distract_sec;
@@ -83,26 +84,27 @@ void flow_update(SessionFlow* f) {
             f->warn_keyword = f->distracting
                 ? detect_current_window() : -1;
         }
-
-        // 공부 종료
-        if (quit) { 
-            f->rec.goal_achieved =        
-            f->rec.study_sec >= f->rec.goal_min * 60;
+// 공부 종료
+        if (quit) {
+            f->rec.goal_achieved =
+                f->rec.study_sec >= f->rec.goal_min * 60;
 
             // 창이 바뀔 때만 기록되므로 마지막 창은 여기서 저장. analyzeSession보다 먼저
             finish_detect(&f->rec,
                 f->rec.study_sec + f->rec.distract_sec);
 
-            f->save_ok = saveSession(&f->rec); 
+            f->save_ok = saveSession(&f->rec);
+            // 저장에 실패하면 임시 파일이 마지막 남은 기록이라 지우지 않음
+            if (f->save_ok) removeTempSession();
 
             // 학습 분석 결과 저장
             f->analysis = (AnalysisResult){0};
 
-            if (f->save_ok) {  
+            if (f->save_ok) {
                 analyzeSession(f->rec.session_num, &f->analysis);
             }
 
-            // 포인트 계산 및 저장    
+            // 포인트 계산 및 저장
             f->bonus_points = bonus(&f->rec);
             f->total_points = point(
                 f->rec.study_sec,
@@ -112,7 +114,12 @@ void flow_update(SessionFlow* f) {
             f->state = FLOW_RESULT;
         }
     }
-    else if (f->state == FLOW_RESULT) {    
+    else if (f->state == FLOW_RESULT) {
+            );
+            f->state = FLOW_RESULT;
+        }
+    }
+    else if (f->state == FLOW_RESULT) { 
         if (clicked(detailRect)) {        
             f->show_detail = !f->show_detail;    
         }    
