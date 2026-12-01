@@ -19,6 +19,7 @@ typedef struct {
     int save_ok;   // 저장 성공 1, 실패 0
     int show_detail;
     int total_points; // 학습 종료 후 누적 포인트
+    AnalysisResult analysis; // 학습 분석 결과
 } SessionFlow;
 
 void flow_start(SessionFlow* f, const Session* plan);
@@ -34,7 +35,8 @@ void draw_detail_screen(
     int earn,
     int penalty,
     int bonus,
-    int total_points
+    int total_points,
+    const AnalysisResult* analysis
 );
 
 #endif

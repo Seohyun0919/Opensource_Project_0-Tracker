@@ -88,6 +88,14 @@ void flow_update(SessionFlow* f) {
             f->rec.goal_achieved =        
             f->rec.study_sec >= f->rec.goal_min * 60;    
             f->save_ok = saveSession(&f->rec); 
+
+            // 학습 분석 결과 저장
+            f->analysis = (AnalysisResult){0};
+
+            if (f->save_ok) {  
+                analyzeSession(f->rec.session_num, &f->analysis);
+            }
+
             // 포인트 계산 및 저장    
             f->total_points = point(        
                 f->rec.study_sec,        
@@ -140,7 +148,8 @@ void flow_draw(const SessionFlow* f) {
                 earn(f->rec.study_sec),
                 penalty(f->rec.distract_sec),
                 0,
-                f->total_points
+                f->total_points,
+                &f->analysis
             );
         }
 
@@ -155,7 +164,8 @@ void flow_draw(const SessionFlow* f) {
                 earn(f->rec.study_sec),
                 penalty(f->rec.distract_sec),
                 0,
-                f->total_points
+                f->total_points,
+                &f->analysis
             );
         }
 
