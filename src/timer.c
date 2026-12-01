@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <windows.h>
 #include "timer.h"
 #include "detect.h"
 
@@ -13,6 +12,7 @@
 #define MIN_GOAL_MIN 1
 #define MAX_GOAL_MIN 600
 #define LINE_BUF_SIZE 256
+#define TEMP_SAVE_SEC 60 // 비정상 종료 때 잃는 기록을 최대 1분으로 제한하려고 정함
 
 // 문자열의 글자 수를 계산하는 함수
 static int count_chars(const char *str)
@@ -106,12 +106,6 @@ static void input_text(const char *prompt, char out[], int max_chars)
     }
 }
 
-// 사용자 이름 입력
-void input_user_name(char user_name[])
-{
-    input_text("이름", user_name, MAX_NAME_LEN);
-}
-
 // 과목명 입력
 void input_subject(char subject[])
 {
@@ -173,7 +167,6 @@ static void get_today(char date[])
 // 이름, 과목, 목표 시간, 날짜를 입력받아 세션에 저장하는 함수
 void input_plan(Session *rec)
 {
-    input_user_name(rec->user_name);
     input_subject(rec->subject);
     rec->goal_min = input_goal_min();
     get_today(rec->date);
@@ -183,22 +176,41 @@ void input_plan(Session *rec)
 }
 
 // 화면 출력과 키 입력은 study_ui에서 처리한다.
-void start_timer(TimerState* timer)
+void start_timer(TimerState* timer, double now)
 {
-    timer->start_ms = GetTickCount64();
+    timer->start_time = now;
+    timer->last_temp_save = now;
+    timer->base_study_sec = 0;
+    timer->base_distract_sec = 0;
     init_detect();
 }
 
-void update_timer(const TimerState* timer, Session* rec)
+void update_timer(const TimerState* timer, Session* rec, double now)
 {
-    ULONGLONG elapsed_ms = GetTickCount64() - timer->start_ms;
+    // 이어하기 이후에 지난 시간만. 이전 기록은 base_*로 더함
+    int elapsed = (int)(now - timer->start_time);
+    Session seg = *rec;
 
-    int elapsed = (int)(elapsed_ms / 1000ULL);
-    // 이탈 감지 함수 호출
-    update_detect(rec, elapsed);
+    // update_detect는 distract_sec을 이번 구간 값으로만 덮어씀. 합계에서 base를 빼서 넘김
+    seg.distract_sec = rec->distract_sec - timer->base_distract_sec;
+    update_detect(&seg, elapsed);
 
-    // 순수 공부 시간 계산
-    rec->study_sec = elapsed - rec->distract_sec;
-
+    rec->distract_count = seg.distract_count;
+    rec->distract_sec = timer->base_distract_sec + seg.distract_sec;
+    rec->study_sec = timer->base_study_sec + (elapsed - seg.distract_sec);
     rec->goal_achieved = (rec->study_sec >= rec->goal_min * 60);
+}
+void save_temp_if_due(TimerState* timer, const Session* rec, double now)
+{
+    if (now - timer->last_temp_save < TEMP_SAVE_SEC) return;
+    timer->last_temp_save = now;
+    // 저장에 실패해도 학습은 멈추지 않음
+    saveTempSession(rec);
+}
+
+void resume_timer(TimerState* timer, const Session* saved, double now)
+{
+    start_timer(timer, now);
+    timer->base_study_sec = saved->study_sec;
+    timer->base_distract_sec = saved->distract_sec;
 }
