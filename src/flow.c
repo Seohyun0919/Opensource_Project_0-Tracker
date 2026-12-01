@@ -114,11 +114,6 @@ void flow_update(SessionFlow* f) {
             f->state = FLOW_RESULT;
         }
     }
-    else if (f->state == FLOW_RESULT) {
-            );
-            f->state = FLOW_RESULT;
-        }
-    }
     else if (f->state == FLOW_RESULT) { 
         if (clicked(detailRect)) {        
             f->show_detail = !f->show_detail;    
