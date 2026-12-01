@@ -52,6 +52,7 @@ void flow_start(SessionFlow* f, const Session* plan) {
     f->save_ok = 0;
     f->show_detail = 0;
     f->total_points = 0;
+    f->bonus_points = 0;
 
     f->state = FLOW_STUDY;
     f->last_tick = GetTime();
@@ -87,13 +88,33 @@ void flow_update(SessionFlow* f) {
         if (quit) {
             f->rec.goal_achieved =
                 f->rec.study_sec >= f->rec.goal_min * 60;
+
+            // 창이 바뀔 때만 기록되므로 마지막 창은 여기서 저장. analyzeSession보다 먼저
+            finish_detect(&f->rec,
+                f->rec.study_sec + f->rec.distract_sec);
+
             f->save_ok = saveSession(&f->rec);
             // 저장에 실패하면 임시 파일이 마지막 남은 기록이라 지우지 않음
             if (f->save_ok) removeTempSession();
+
+            // 학습 분석 결과 저장
+            f->analysis = (AnalysisResult){0};
+
+            if (f->save_ok) {
+                analyzeSession(f->rec.session_num, &f->analysis);
+            }
+
             // 포인트 계산 및 저장
+            f->bonus_points = bonus(&f->rec);
             f->total_points = point(
                 f->rec.study_sec,
-                f->rec.distract_sec
+                f->rec.distract_sec,
+                f->bonus_points
+            );
+            f->state = FLOW_RESULT;
+        }
+    }
+    else if (f->state == FLOW_RESULT) {
             );
             f->state = FLOW_RESULT;
         }
@@ -141,7 +162,7 @@ void flow_draw(const SessionFlow* f) {
                 f->rec.distract_count,
                 earn(f->rec.study_sec),
                 penalty(f->rec.distract_sec),
-                0,
+                f->bonus_points,
                 f->total_points,
                 &f->analysis
             );
@@ -157,7 +178,7 @@ void flow_draw(const SessionFlow* f) {
                 f->rec.distract_count,
                 earn(f->rec.study_sec),
                 penalty(f->rec.distract_sec),
-                0,
+                f->bonus_points,
                 f->total_points,
                 &f->analysis
             );

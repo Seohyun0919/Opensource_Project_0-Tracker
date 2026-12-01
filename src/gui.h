@@ -58,7 +58,8 @@ void draw_result_screen(
     int earn,
     int penalty,
     int bonus,
-    int total_points
+    int total_points,
+    const AnalysisResult* analysis
 );
 
 // 이탈 경고 화면
