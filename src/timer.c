@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <windows.h>
 #include "timer.h"
 #include "detect.h"
 
@@ -106,12 +105,6 @@ static void input_text(const char *prompt, char out[], int max_chars)
     }
 }
 
-// 사용자 이름 입력
-void input_user_name(char user_name[])
-{
-    input_text("이름", user_name, MAX_NAME_LEN);
-}
-
 // 과목명 입력
 void input_subject(char subject[])
 {
@@ -173,7 +166,6 @@ static void get_today(char date[])
 // 이름, 과목, 목표 시간, 날짜를 입력받아 세션에 저장하는 함수
 void input_plan(Session *rec)
 {
-    input_user_name(rec->user_name);
     input_subject(rec->subject);
     rec->goal_min = input_goal_min();
     get_today(rec->date);
@@ -183,22 +175,17 @@ void input_plan(Session *rec)
 }
 
 // 화면 출력과 키 입력은 study_ui에서 처리한다.
-void start_timer(TimerState* timer)
+void start_timer(TimerState* timer, double now)
 {
-    timer->start_ms = GetTickCount64();
+    timer->start_time = now;
     init_detect();
 }
 
-void update_timer(const TimerState* timer, Session* rec)
+void update_timer(const TimerState* timer, Session* rec, double now)
 {
-    ULONGLONG elapsed_ms = GetTickCount64() - timer->start_ms;
+    int elapsed = (int)(now - timer->start_time);
 
-    int elapsed = (int)(elapsed_ms / 1000ULL);
-    // 이탈 감지 함수 호출
     update_detect(rec, elapsed);
-
-    // 순수 공부 시간 계산
     rec->study_sec = elapsed - rec->distract_sec;
-
     rec->goal_achieved = (rec->study_sec >= rec->goal_min * 60);
 }
