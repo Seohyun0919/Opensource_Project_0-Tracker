@@ -804,7 +804,8 @@ void draw_result_screen(
     int earn,
     int penalty,
     int bonus,
-    int total_points
+    int total_points,
+    const AnalysisResult* analysis
 ) {
     char buf[128];
 
@@ -814,8 +815,9 @@ void draw_result_screen(
     float progress = goal_min > 0
         ? (float)study_sec / (goal_min * 60) : 0.0f;
 
-    float focus = elapsed > 0
-        ? (float)study_sec / elapsed : 0.0f;
+    float focus = analysis != NULL && analysis->total_study_sec + analysis->total_distract_sec > 0    
+              ? (float)(analysis->focus_rate / 100.0)   
+              : (elapsed > 0 ? (float)study_sec / elapsed : 0.0f);
 
     int achieved = progress >= 1.0f;
     int percent = (int)(progress * 100);
@@ -940,7 +942,8 @@ void draw_detail_screen(
     int earn,
     int penalty,
     int bonus,
-    int total_points
+    int total_points,
+    const AnalysisResult* analysis
 ) {
     char buf[128];
     Vector2 t;
@@ -948,8 +951,9 @@ void draw_detail_screen(
     int elapsed = study_sec + distract_sec;
     int net = earn - penalty + bonus;
 
-    float focus = elapsed > 0
-        ? (float)study_sec / elapsed * 100 : 0.0f;
+    float focus = analysis != NULL && analysis->total_study_sec + analysis->total_distract_sec > 0
+        ? (float)analysis->focus_rate
+        : (elapsed > 0 ? (float)study_sec / elapsed * 100 : 0.0f);
 
     // 상단 제목
     center_text("상세 학습 기록", 25, 40, UI_PRIMARY);
