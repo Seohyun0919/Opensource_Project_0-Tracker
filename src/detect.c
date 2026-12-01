@@ -87,7 +87,9 @@ int detect_current_window(void)
     {
         return -1;
     }
-    if (strcmp(title, "0:Tracker WARNING") == 0)
+
+    // 경고창과 고스트 팝업창은 이전 상태 유지 
+    if (strcmp(title, "0:Tracker WARNING") == 0 || strcmp(title, "0:Tracker GHOST") == 0)
     {
         return -2;
     }
