@@ -531,7 +531,7 @@ int setup_update(SetupState* s, Session* rec) {
         // 학습 정보 저장
         memset(rec, 0, sizeof(*rec));
 
-        strcpy(rec->user_name, "User");
+        
 
         strcpy(rec->subject, s->subjects[s->selected_subject]);
 
