@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include <stdlib.h> //atoi를 사용하기 위해서 
+#include <stdlib.h> //malloc, free를 사용하기 위해서
 #include <string.h> 
 #include <windows.h>
 #include "ghost.h"
@@ -71,68 +71,6 @@ int build_timeline(const WindowLog list[], int count, int timeline[], int max_mi
     return used_min;
 }
 
-// window_log.txt에서 한 줄을 읽을 때 사용하는 버퍼 크기
-// 창 제목만 최대 700바이트가 넘기 때문에 넉넉이 1024바이트로 함
-#define GHOST_LINE_SIZE 1024
-
-// record.c의 saveWindowLog가 저장한 형식 : 세션번호 \t 전환시간 \t 창제목 \t 머문초 \t 이탈여부
-int loadWindowLogs (int session_num, WindowLog* list, int max)
-{
-    FILE* fp;
-    char line[GHOST_LINE_SIZE]; // 파일에서 읽어온 한 줄 
-    char* field[5]; // 한 줄을 탭으로 나눈 5칸의 시작 위치 
-    int n; // 지금까지 나눈 칸 수
-    int count =0; // 불러온 창 기록 개수 
-    int i;
-
-    // 창 기록 파일을 열어줌
-    // 한 번도 저장을 안 했다면 파일이 없음 -> 기록 0개 
-    if (fopen_s(&fp, FILE_WINDOW_LOG, "r") != 0)
-    {
-        return 0;
-    }
-
-    // 한 줄씩 읽음 (list가 꽉 참 or 파일이 끝남 -> 멈춤)
-    while(count < max && fgets(line, sizeof(line), fp) != NULL)
-    {
-        // 줄 끝의 줄바꿈 문자 지움 
-        line[strcspn(line, "\r\n")] = '\0';
-
-        // 탭 기준으로 5칸으로 나눔 
-        // ex. "1\t10:00:00\t유튜브\t60\t1" -> "1" / "10:00:00" / "유튜브" / "60" / "1"
-        field[0] = line; // 첫 칸은 줄의 맨 앞에부터 
-        n = 1;
-        for(i = 0; line[i] != '\0' && n < 5; i++)
-        {
-            if (line[i] == '\t')
-            {
-                line[i] = '\0'; // 탭 자리에서 문자열 끊음 
-                field[n] = &line[i+1]; // 다음 칸은 탭 바로 뒤
-                n++;
-            }
-        }
-
-        // 칸수가 5개가 아닌 줄은 건너뜀 
-        if (n!=5) continue;
-
-        // 찾는 세션 번호가 아니어도 건너뜀 
-        if (atoi(field[0]) != session_num) continue;
-
-        // 나눈 칸을 WindowLog에 채움
-        // _TRUNCATE : 칸보다 길다면 넘치지 않도록 잘라서 채워 넣음 
-        strncpy_s(list[count].switch_time, sizeof(list[count].switch_time), field[1], _TRUNCATE);
-        strncpy_s(list[count].window_title, sizeof(list[count].window_title), field[2], _TRUNCATE);
-       
-        list[count].stay_sec = atoi(field[3]); // 글자 60 -> 숫자 60
-        
-        list[count].is_distract = atoi(field[4]); // 글자 1 -> 숫자 1
-        
-        count++;
-    }
-
-    fclose(fp);
-    return count;
-}
 
 int makeTimeline(int session_num, int* timeline, int max_min)
 {
