@@ -59,7 +59,25 @@ void flow_start(SessionFlow* f, const Session* plan) {
 
     start_timer(&f->timer, f->last_tick);
 }
+// 이전 학습 기록 복구
+void flow_resume(SessionFlow* f, const Session* saved) {
+    f->rec = *saved;
 
+    f->prev_distract_sec = f->rec.distract_sec;
+    f->distracting = 0;
+    f->warn_keyword = -1;
+
+    f->save_ok = 0;
+    f->show_detail = 0;
+    f->total_points = 0;
+    f->bonus_points = 0;
+    f->analysis = (AnalysisResult){0};
+
+    f->state = FLOW_STUDY;
+    f->last_tick = GetTime();
+
+    resume_timer(&f->timer, &f->rec, f->last_tick);
+}
 // 학습 상태 갱신
 void flow_update(SessionFlow* f) {
 
@@ -90,8 +108,7 @@ void flow_update(SessionFlow* f) {
                 f->rec.study_sec >= f->rec.goal_min * 60;
 
             // 창이 바뀔 때만 기록되므로 마지막 창은 여기서 저장. analyzeSession보다 먼저
-            finish_detect(&f->rec,
-                f->rec.study_sec + f->rec.distract_sec);
+            finish_detect(&f->rec,(int)(now - f->timer.start_time));
 
             f->save_ok = saveSession(&f->rec);
             // 저장에 실패하면 임시 파일이 마지막 남은 기록이라 지우지 않음
@@ -110,11 +127,6 @@ void flow_update(SessionFlow* f) {
                 f->rec.study_sec,
                 f->rec.distract_sec,
                 f->bonus_points
-            );
-            f->state = FLOW_RESULT;
-        }
-    }
-    else if (f->state == FLOW_RESULT) {
             );
             f->state = FLOW_RESULT;
         }
