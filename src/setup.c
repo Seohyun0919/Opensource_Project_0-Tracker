@@ -16,7 +16,7 @@ static void today(char date[11])
     strftime(date, 11, "%Y-%m-%d", t);
 }
 
-void setup_init(SetupState* s)
+void console_setup_init(ConsoleSetupState* s)
 {
     memset(s, 0, sizeof(*s));
     today(s->date);
@@ -50,19 +50,19 @@ static void trim(char* str)
     }
 }
 
-static void set_message(SetupState* s, const char* msg)
+static void set_message(ConsoleSetupState* s, const char* msg)
 {
     snprintf(s->message, sizeof(s->message), "%s", msg);
 }
 
-static void go_step(SetupState* s, SetupStep step)
+static void go_step(ConsoleSetupState* s, SetupStep step)
 {
     s->step = step;
     s->message[0] = '\0';
 }
 
 // 과목 번호 선택 처리 추가
-static void submit_pick(SetupState* s, const char* text)
+static void submit_pick(ConsoleSetupState* s, const char* text)
 {
     char* end;
     long num;
@@ -86,7 +86,7 @@ static void submit_pick(SetupState* s, const char* text)
 }
 
 // 새 과목 입력과 저장 추가
-static void submit_new_subject(SetupState* s, const char* text)
+static void submit_new_subject(ConsoleSetupState* s, const char* text)
 {
     int i;
 
@@ -119,7 +119,7 @@ static void submit_new_subject(SetupState* s, const char* text)
 }
 
 //목표 시간 입력과 범위 검사 추가
-static int submit_goal(SetupState* s, const char* text, Session* plan)
+static int submit_goal(ConsoleSetupState* s, const char* text, Session* plan)
 {
     char* end;
     long goal = strtol(text, &end, 10);
@@ -136,7 +136,7 @@ static int submit_goal(SetupState* s, const char* text, Session* plan)
     return 1;
 }
 
-int setup_submit(SetupState* s, const char* line, Session* plan)
+int setup_submit(ConsoleSetupState* s, const char* line, Session* plan)
 {
     char text[256];
 
@@ -152,7 +152,7 @@ int setup_submit(SetupState* s, const char* line, Session* plan)
     return 0;
 }
 
-void setup_print(const SetupState* s)
+void setup_print(const ConsoleSetupState* s)
 {
     int i;
 
@@ -182,10 +182,10 @@ void setup_print(const SetupState* s)
 
 int setup_run(Session* plan)
 {
-    SetupState s;
+    ConsoleSetupState s;
     char line[256];
 
-    setup_init(&s);
+    console_setup_init(&s);
     do {
         setup_print(&s);
         if (!fgets(line, sizeof(line), stdin)) return 0;
