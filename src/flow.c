@@ -155,7 +155,7 @@ void flow_draw(const SessionFlow* f) {
                 f->rec.distract_count,
                 earn(f->rec.study_sec),
                 penalty(f->rec.distract_sec),
-                0,
+                f->bonus_points,
                 f->total_points,
                 &f->analysis
             );
@@ -171,7 +171,7 @@ void flow_draw(const SessionFlow* f) {
                 f->rec.distract_count,
                 earn(f->rec.study_sec),
                 penalty(f->rec.distract_sec),
-                0,
+                f->bonus_points,
                 f->total_points,
                 &f->analysis
             );
