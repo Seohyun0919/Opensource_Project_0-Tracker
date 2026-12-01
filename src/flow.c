@@ -86,7 +86,12 @@ void flow_update(SessionFlow* f) {
         // 공부 종료
         if (quit) { 
             f->rec.goal_achieved =        
-            f->rec.study_sec >= f->rec.goal_min * 60;    
+            f->rec.study_sec >= f->rec.goal_min * 60;
+
+            // 창이 바뀔 때만 기록되므로 마지막 창은 여기서 저장. analyzeSession보다 먼저
+            finish_detect(&f->rec,
+                f->rec.study_sec + f->rec.distract_sec);
+
             f->save_ok = saveSession(&f->rec); 
 
             // 학습 분석 결과 저장
