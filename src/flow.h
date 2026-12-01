@@ -3,6 +3,7 @@
 
 #include "common.h"
 #include "timer.h"
+#include "ghost.h"
 
 
 
@@ -17,6 +18,7 @@ typedef struct {
     int distracting;      // 1이면 경고 화면
     int warn_keyword;     // 이탈 키워드 번호, 없으면 -1
     int save_ok;   // 저장 성공 1, 실패 0
+    GhostResult ghost; // 고스트 결과 (오늘 학습 시간, 최고 기록, 갱신 여부)
 } SessionFlow;
 
 void flow_start(SessionFlow* f, const Session* plan);
