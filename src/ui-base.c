@@ -8,7 +8,7 @@
 #include "timer.h"
 #include "keyword.h"
 #include "point.h"
-
+#include "setup.h"
 
 int main() {
     SetConsoleOutputCP(65001);
@@ -48,13 +48,11 @@ int main() {
 
        if (menu == 1) {
             Session rec = {0};
+            
             int resume = recover_ui(&rec);
-            if (!resume) {
-                system("cls");
-                input_plan(&rec);
-                if (feof(stdin) || ferror(stdin)) {
-                    break;
-                }
+
+            if (!resume && !setup_run(&rec)) {
+                break;
             }
 
             study_ui(&rec, resume);
