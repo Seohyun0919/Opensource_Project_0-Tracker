@@ -52,6 +52,7 @@ void flow_start(SessionFlow* f, const Session* plan) {
     f->save_ok = 0;
     f->show_detail = 0;
     f->total_points = 0;
+    f->bonus_points = 0;
 
     f->state = FLOW_STUDY;
     f->last_tick = GetTime();
@@ -102,10 +103,12 @@ void flow_update(SessionFlow* f) {
             }
 
             // 포인트 계산 및 저장    
-            f->total_points = point(        
-                f->rec.study_sec,        
-                f->rec.distract_sec    
-            );    
+            f->bonus_points = bonus(&f->rec);
+            f->total_points = point(
+                f->rec.study_sec,
+                f->rec.distract_sec,
+                f->bonus_points
+            );
             f->state = FLOW_RESULT;
         }
     }
