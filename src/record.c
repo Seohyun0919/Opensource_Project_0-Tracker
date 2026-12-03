@@ -159,6 +159,13 @@ void removeTempSession(void)
     remove(FILE_TEMP);
 }
 
+static void writeWindowLog(FILE* fp, int session_num, const WindowLog* log)
+{
+    fprintf(fp, "%d\t%s\t", session_num, log->switch_time);
+    writeField(fp, log->window_title);
+    fprintf(fp, "\t%d\t%d\n", log->stay_sec, log->is_distract);
+}
+
 int saveWindowLog(int session_num, const WindowLog* log)
 {
     FILE* fp;
@@ -166,9 +173,7 @@ int saveWindowLog(int session_num, const WindowLog* log)
     if (fopen_s(&fp, FILE_WINDOW_LOG, "a") != 0) {
         return 0;
     }
-    fprintf(fp, "%d\t%s\t", session_num, log->switch_time);
-    writeField(fp, log->window_title);
-    fprintf(fp, "\t%d\t%d\n", log->stay_sec, log->is_distract);
+    writeWindowLog(fp, session_num, log);
     return finishWrite(fp);
 }
 
