@@ -19,6 +19,8 @@
 // 달마다 일수가 달라서 한 달은 30일로 고정
 #define RECORD_KEEP_DAYS 30
 #define SESSIONS_TMP "sessions.tmp"
+#define WINDOW_LOG_TMP "window_log.tmp"
+#define TEMP_TMP "temp_session.tmp"
 
 // keyword.c의 기본 이탈 키워드와 같게 맞춤
 static const char default_distract[][KEYWORD_BUF] = {
@@ -382,6 +384,61 @@ static int rewriteSessions(const char* cutoff, NumMap* map, int* removed, int* c
         }
         s.session_num = map->count;
         writeSession(out, &s);
+    }
+    if (in != NULL) {
+        fclose(in);
+    }
+    return finishWrite(out);
+}
+
+// 복구 대기 중인 세션도 창 전환 기록은 이미 그 번호로 저장돼 있어서 같이 바꿈
+static int rewriteTemp(NumMap* map, int* has_temp)
+{
+    FILE* out;
+    Session s;
+
+    *has_temp = loadTempSession(&s);
+    if (!*has_temp) {
+        return 1;
+    }
+    // 저장 직후 꺼져서 sessions.txt에 이미 있는 번호면 그 번호를 따라감
+    if (findNewNum(map, s.session_num) == 0 && !addNum(map, s.session_num)) {
+        return 0;
+    }
+    s.session_num = findNewNum(map, s.session_num);
+    if (fopen_s(&out, TEMP_TMP, "w") != 0) {
+        return 0;
+    }
+    writeSession(out, &s);
+    return finishWrite(out);
+}
+
+static int rewriteWindowLogs(const NumMap* map)
+{
+    FILE* in;
+    FILE* out;
+    char line[LOG_LINE_BUF_SIZE];
+    WindowLog log;
+    int num;
+    int new_num;
+
+    if (!openSource(&in, FILE_WINDOW_LOG)) {
+        return 0;
+    }
+    if (fopen_s(&out, WINDOW_LOG_TMP, "w") != 0) {
+        if (in != NULL) {
+            fclose(in);
+        }
+        return 0;
+    }
+    while (in != NULL && fgets(line, sizeof(line), in) != NULL) {
+        if (skipLongLine(in, line) || !parseWindowLog(line, &num, &log)) {
+            continue;
+        }
+        new_num = findNewNum(map, num);
+        if (new_num != 0) {
+            writeWindowLog(out, new_num, &log);
+        }
     }
     if (in != NULL) {
         fclose(in);
