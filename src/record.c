@@ -1,5 +1,6 @@
 // M3 기록 파일. 세션(M1)과 창 전환(M2)은 파일 끝에 한 줄씩 붙이고
 // 키워드, 과목 목록은 통째로 덮어씀. 칸 순서는 RULES.md 파일 형식 그대로
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,9 @@
 #define LOG_LINE_BUF_SIZE 1024
 #define KEYWORD_BUF (MAX_KEYWORD_LEN * 3 + 1)
 #define SUBJECT_BUF (MAX_SUBJECT_LEN * 3 + 1)
+// 달마다 일수가 달라서 한 달은 30일로 고정
+#define RECORD_KEEP_DAYS 30
+#define SESSIONS_TMP "sessions.tmp"
 
 // keyword.c의 기본 이탈 키워드와 같게 맞춤
 static const char default_distract[][KEYWORD_BUF] = {
@@ -273,6 +277,116 @@ int loadWindowLogs(int session_num, WindowLog* list, int max)
     }
     fclose(fp);
     return count;
+}
+
+// date가 YYYY-MM-DD라서 이 문자열과 strcmp로 비교하면 됨
+static int makeCutoffDate(char* cutoff, size_t size)
+{
+    time_t now = time(NULL);
+    struct tm day;
+
+    if (localtime_s(&day, &now) != 0) {
+        return 0;
+    }
+    day.tm_mday -= RECORD_KEEP_DAYS;
+    day.tm_hour = 12;
+    day.tm_isdst = -1;
+    if (mktime(&day) == -1) {
+        return 0;
+    }
+    return strftime(cutoff, size, "%Y-%m-%d", &day) != 0;
+}
+
+// old_nums[i]의 새 번호는 i + 1
+typedef struct {
+    int* old_nums;
+    int count;
+    int cap;
+} NumMap;
+
+static int addNum(NumMap* map, int old_num)
+{
+    int* grown;
+
+    if (map->count == map->cap) {
+        map->cap = map->cap == 0 ? 64 : map->cap * 2;
+        grown = realloc(map->old_nums, map->cap * sizeof(int));
+        if (grown == NULL) {
+            return 0;
+        }
+        map->old_nums = grown;
+    }
+    map->old_nums[map->count++] = old_num;
+    return map->count;
+}
+
+// 지운 세션 번호면 0
+static int findNewNum(const NumMap* map, int old_num)
+{
+    int i;
+
+    for (i = 0; i < map->count; i++) {
+        if (map->old_nums[i] == old_num) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+// 파일이 없으면 빈 파일로 봄. 잠겨서 못 여는 경우까지 빈 파일로 보면 덮어써서 기록이 날아감
+static int openSource(FILE** fp, const char* file)
+{
+    errno_t err = fopen_s(fp, file, "r");
+
+    if (err == ENOENT) {
+        *fp = NULL;
+        return 1;
+    }
+    return err == 0;
+}
+
+static int rewriteSessions(const char* cutoff, NumMap* map, int* removed, int* changed)
+{
+    FILE* in;
+    FILE* out;
+    char line[LINE_BUF_SIZE];
+    Session s;
+
+    if (!openSource(&in, FILE_SESSIONS)) {
+        return 0;
+    }
+    if (fopen_s(&out, SESSIONS_TMP, "w") != 0) {
+        if (in != NULL) {
+            fclose(in);
+        }
+        return 0;
+    }
+    while (in != NULL && fgets(line, sizeof(line), in) != NULL) {
+        // 못 읽는 줄은 옛 번호가 새 번호와 겹칠 수 있고 어떤 조회에도 안 잡혀서 버림
+        if (skipLongLine(in, line) || !parseSession(line, &s)) {
+            *changed = 1;
+            continue;
+        }
+        if (strcmp(s.date, cutoff) < 0) {
+            (*removed)++;
+            *changed = 1;
+            continue;
+        }
+        if (!addNum(map, s.session_num)) {
+            fclose(in);
+            fclose(out);
+            return 0;
+        }
+        if (s.session_num != map->count) {
+            *changed = 1;
+        }
+        s.session_num = map->count;
+        writeSession(out, &s);
+    }
+    if (in != NULL) {
+        fclose(in);
+    }
+    return finishWrite(out);
 }
 
 int getPrevDayStudySec(const char* date)
