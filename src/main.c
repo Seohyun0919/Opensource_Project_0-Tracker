@@ -141,6 +141,9 @@ static int draw_placeholder(Screen screen) {
 }
 
 int main(void) {
+    // 세션 번호가 바뀌므로 기록을 읽는 코드와 복구 확인보다 먼저 부름
+    purgeOldRecords();
+
     // GUI 창 및 아이콘 초기화
     SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(UI_WIDTH, UI_HEIGHT, "0:Tracker");

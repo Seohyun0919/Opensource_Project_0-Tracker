@@ -1,9 +1,12 @@
 // M3 기록 파일. 세션(M1)과 창 전환(M2)은 파일 끝에 한 줄씩 붙이고
 // 키워드, 과목 목록은 통째로 덮어씀. 칸 순서는 RULES.md 파일 형식 그대로
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+// MoveFileExA용. raylib.h를 안 쓰는 파일이라 같이 넣어도 됨
+#include <windows.h>
 #include "common.h"
 
 #define SESSION_FIELDS 8
@@ -15,6 +18,11 @@
 #define LOG_LINE_BUF_SIZE 1024
 #define KEYWORD_BUF (MAX_KEYWORD_LEN * 3 + 1)
 #define SUBJECT_BUF (MAX_SUBJECT_LEN * 3 + 1)
+// 달마다 일수가 달라서 한 달은 30일로 고정
+#define RECORD_KEEP_DAYS 30
+#define SESSIONS_TMP "sessions.tmp"
+#define WINDOW_LOG_TMP "window_log.tmp"
+#define TEMP_TMP "temp_session.tmp"
 
 // keyword.c의 기본 이탈 키워드와 같게 맞춤
 static const char default_distract[][KEYWORD_BUF] = {
@@ -159,6 +167,13 @@ void removeTempSession(void)
     remove(FILE_TEMP);
 }
 
+static void writeWindowLog(FILE* fp, int session_num, const WindowLog* log)
+{
+    fprintf(fp, "%d\t%s\t", session_num, log->switch_time);
+    writeField(fp, log->window_title);
+    fprintf(fp, "\t%d\t%d\n", log->stay_sec, log->is_distract);
+}
+
 int saveWindowLog(int session_num, const WindowLog* log)
 {
     FILE* fp;
@@ -166,9 +181,7 @@ int saveWindowLog(int session_num, const WindowLog* log)
     if (fopen_s(&fp, FILE_WINDOW_LOG, "a") != 0) {
         return 0;
     }
-    fprintf(fp, "%d\t%s\t", session_num, log->switch_time);
-    writeField(fp, log->window_title);
-    fprintf(fp, "\t%d\t%d\n", log->stay_sec, log->is_distract);
+    writeWindowLog(fp, session_num, log);
     return finishWrite(fp);
 }
 
@@ -268,6 +281,208 @@ int loadWindowLogs(int session_num, WindowLog* list, int max)
     }
     fclose(fp);
     return count;
+}
+
+// date가 YYYY-MM-DD라서 이 문자열과 strcmp로 비교하면 됨
+static int makeCutoffDate(char* cutoff, size_t size)
+{
+    time_t now = time(NULL);
+    struct tm day;
+
+    if (localtime_s(&day, &now) != 0) {
+        return 0;
+    }
+    day.tm_mday -= RECORD_KEEP_DAYS;
+    day.tm_hour = 12;
+    day.tm_isdst = -1;
+    if (mktime(&day) == -1) {
+        return 0;
+    }
+    return strftime(cutoff, size, "%Y-%m-%d", &day) != 0;
+}
+
+// old_nums[i]의 새 번호는 i + 1
+typedef struct {
+    int* old_nums;
+    int count;
+    int cap;
+} NumMap;
+
+static int addNum(NumMap* map, int old_num)
+{
+    int* grown;
+
+    if (map->count == map->cap) {
+        map->cap = map->cap == 0 ? 64 : map->cap * 2;
+        grown = realloc(map->old_nums, map->cap * sizeof(int));
+        if (grown == NULL) {
+            return 0;
+        }
+        map->old_nums = grown;
+    }
+    map->old_nums[map->count++] = old_num;
+    return map->count;
+}
+
+// 지운 세션 번호면 0
+static int findNewNum(const NumMap* map, int old_num)
+{
+    int i;
+
+    for (i = 0; i < map->count; i++) {
+        if (map->old_nums[i] == old_num) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+// 파일이 없으면 빈 파일로 봄. 잠겨서 못 여는 경우까지 빈 파일로 보면 덮어써서 기록이 날아감
+static int openSource(FILE** fp, const char* file)
+{
+    errno_t err = fopen_s(fp, file, "r");
+
+    if (err == ENOENT) {
+        *fp = NULL;
+        return 1;
+    }
+    return err == 0;
+}
+
+static int rewriteSessions(const char* cutoff, NumMap* map, int* removed, int* changed)
+{
+    FILE* in;
+    FILE* out;
+    char line[LINE_BUF_SIZE];
+    Session s;
+
+    if (!openSource(&in, FILE_SESSIONS)) {
+        return 0;
+    }
+    if (fopen_s(&out, SESSIONS_TMP, "w") != 0) {
+        if (in != NULL) {
+            fclose(in);
+        }
+        return 0;
+    }
+    while (in != NULL && fgets(line, sizeof(line), in) != NULL) {
+        // 못 읽는 줄은 옛 번호가 새 번호와 겹칠 수 있고 어떤 조회에도 안 잡혀서 버림
+        if (skipLongLine(in, line) || !parseSession(line, &s)) {
+            *changed = 1;
+            continue;
+        }
+        if (strcmp(s.date, cutoff) < 0) {
+            (*removed)++;
+            *changed = 1;
+            continue;
+        }
+        if (!addNum(map, s.session_num)) {
+            fclose(in);
+            fclose(out);
+            return 0;
+        }
+        if (s.session_num != map->count) {
+            *changed = 1;
+        }
+        s.session_num = map->count;
+        writeSession(out, &s);
+    }
+    if (in != NULL) {
+        fclose(in);
+    }
+    return finishWrite(out);
+}
+
+// 복구 대기 중인 세션도 창 전환 기록은 이미 그 번호로 저장돼 있어서 같이 바꿈
+static int rewriteTemp(NumMap* map, int* has_temp)
+{
+    FILE* out;
+    Session s;
+
+    *has_temp = loadTempSession(&s);
+    if (!*has_temp) {
+        return 1;
+    }
+    // 저장 직후 꺼져서 sessions.txt에 이미 있는 번호면 그 번호를 따라감
+    if (findNewNum(map, s.session_num) == 0 && !addNum(map, s.session_num)) {
+        return 0;
+    }
+    s.session_num = findNewNum(map, s.session_num);
+    if (fopen_s(&out, TEMP_TMP, "w") != 0) {
+        return 0;
+    }
+    writeSession(out, &s);
+    return finishWrite(out);
+}
+
+static int rewriteWindowLogs(const NumMap* map)
+{
+    FILE* in;
+    FILE* out;
+    char line[LOG_LINE_BUF_SIZE];
+    WindowLog log;
+    int num;
+    int new_num;
+
+    if (!openSource(&in, FILE_WINDOW_LOG)) {
+        return 0;
+    }
+    if (fopen_s(&out, WINDOW_LOG_TMP, "w") != 0) {
+        if (in != NULL) {
+            fclose(in);
+        }
+        return 0;
+    }
+    while (in != NULL && fgets(line, sizeof(line), in) != NULL) {
+        if (skipLongLine(in, line) || !parseWindowLog(line, &num, &log)) {
+            continue;
+        }
+        new_num = findNewNum(map, num);
+        if (new_num != 0) {
+            writeWindowLog(out, new_num, &log);
+        }
+    }
+    if (in != NULL) {
+        fclose(in);
+    }
+    return finishWrite(out);
+}
+
+int purgeOldRecords(void)
+{
+    char cutoff[11];
+    NumMap map = {0};
+    int removed = 0;
+    int changed = 0;
+    int has_temp = 0;
+    int ok;
+
+    if (!makeCutoffDate(cutoff, sizeof(cutoff))) {
+        return -1;
+    }
+    ok = rewriteSessions(cutoff, &map, &removed, &changed);
+    // 지울 것도 없고 번호도 이미 1부터 이어지면 켤 때마다 다시 쓰지 않음
+    if (ok && !changed) {
+        remove(SESSIONS_TMP);
+        free(map.old_nums);
+        return 0;
+    }
+    ok = ok && rewriteTemp(&map, &has_temp) && rewriteWindowLogs(&map);
+    free(map.old_nums);
+
+    // rename은 있는 파일을 못 덮어써서 MoveFileExA를 씀. 세 파일을 다 쓴 뒤에 바꿔서
+    // 쓰다 실패하면 원본은 그대로 남음
+    // 주의: 바꾸는 도중에 꺼지면 세션과 창 전환 기록의 번호가 어긋남
+    ok = ok && MoveFileExA(WINDOW_LOG_TMP, FILE_WINDOW_LOG, MOVEFILE_REPLACE_EXISTING)
+            && (!has_temp || MoveFileExA(TEMP_TMP, FILE_TEMP, MOVEFILE_REPLACE_EXISTING))
+            && MoveFileExA(SESSIONS_TMP, FILE_SESSIONS, MOVEFILE_REPLACE_EXISTING);
+    if (!ok) {
+        remove(SESSIONS_TMP);
+        remove(WINDOW_LOG_TMP);
+        remove(TEMP_TMP);
+        return -1;
+    }
+    return removed;
 }
 
 int getPrevDayStudySec(const char* date)
