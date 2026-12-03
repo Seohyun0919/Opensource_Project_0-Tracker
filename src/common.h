@@ -79,6 +79,9 @@ int saveSubjects(char list[][MAX_SUBJECT_LEN * 3 + 1], int count);
 // 파일이 없으면 0점
 int loadPoints(void);
 int savePoints(int total_points);
+// 30일 지난 세션과 그 창 전환 기록을 지우고 남은 세션 번호를 1부터 다시 매김.
+// 시작할 때 다른 기록 함수보다 먼저 한 번만 부를 것. 지운 세션 수, 실패하면 -1
+int purgeOldRecords(void);
 
 void analyzeSession(int session_num, AnalysisResult* result);
 int getSubjectStudySec(const char* subject);

@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+// MoveFileExA용. raylib.h를 안 쓰는 파일이라 같이 넣어도 됨
+#include <windows.h>
 #include "common.h"
 
 #define SESSION_FIELDS 8
@@ -444,6 +446,43 @@ static int rewriteWindowLogs(const NumMap* map)
         fclose(in);
     }
     return finishWrite(out);
+}
+
+int purgeOldRecords(void)
+{
+    char cutoff[11];
+    NumMap map = {0};
+    int removed = 0;
+    int changed = 0;
+    int has_temp = 0;
+    int ok;
+
+    if (!makeCutoffDate(cutoff, sizeof(cutoff))) {
+        return -1;
+    }
+    ok = rewriteSessions(cutoff, &map, &removed, &changed);
+    // 지울 것도 없고 번호도 이미 1부터 이어지면 켤 때마다 다시 쓰지 않음
+    if (ok && !changed) {
+        remove(SESSIONS_TMP);
+        free(map.old_nums);
+        return 0;
+    }
+    ok = ok && rewriteTemp(&map, &has_temp) && rewriteWindowLogs(&map);
+    free(map.old_nums);
+
+    // rename은 있는 파일을 못 덮어써서 MoveFileExA를 씀. 세 파일을 다 쓴 뒤에 바꿔서
+    // 쓰다 실패하면 원본은 그대로 남음
+    // 주의: 바꾸는 도중에 꺼지면 세션과 창 전환 기록의 번호가 어긋남
+    ok = ok && MoveFileExA(WINDOW_LOG_TMP, FILE_WINDOW_LOG, MOVEFILE_REPLACE_EXISTING)
+            && (!has_temp || MoveFileExA(TEMP_TMP, FILE_TEMP, MOVEFILE_REPLACE_EXISTING))
+            && MoveFileExA(SESSIONS_TMP, FILE_SESSIONS, MOVEFILE_REPLACE_EXISTING);
+    if (!ok) {
+        remove(SESSIONS_TMP);
+        remove(WINDOW_LOG_TMP);
+        remove(TEMP_TMP);
+        return -1;
+    }
+    return removed;
 }
 
 int getPrevDayStudySec(const char* date)
