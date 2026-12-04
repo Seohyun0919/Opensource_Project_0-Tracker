@@ -7,6 +7,9 @@
 #define GHOST_CHEER_TEXT "최고 기록 때는 학습 이탈 중이었는데, 지금은 집중하고 있어요! 화이팅!"
 #define GHOST_PUSH_TEXT "최고 기록 때는 이 시간에 학습하고 있었어요. 다시 학습하러 가세요!"
 
+#define GHOST_POPUP_W 360 // 팝업 가로 크기
+#define GHOST_POPUP_H 90 // 팝업 세로 크기
+#define GHOST_POPUP_MS 10000 // 10초(10000ms) 뒤에 사라짐 
 // 고스트 상태 
 static Session ghost_best; // 최고 기록 
 static int ghost_timeline[GHOST_MAX_MIN]; // 최고 기록의 1분 타임라인
@@ -78,7 +81,7 @@ int makeTimeline(int session_num, int* timeline, int max_min)
     int count;
 
     count = loadWindowLogs(session_num, list, 2000);
-    
+        
     return build_timeline(list, count, timeline, max_min);
 }
 
@@ -198,13 +201,103 @@ GhostResult finish_ghost(const Session* today)
     return result;
 }
 
+static LRESULT CALLBACK ghost_popup_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    if (msg == WM_PAINT)
+    {
+        // 메시지 글자를 창 안에 작성하기 위해 
+        PAINTSTRUCT ps;
+        RECT rect;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        wchar_t* text  = (wchar_t*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+
+        GetClientRect(hwnd, &rect);
+        // 테두리 글자 사이의 여백
+        rect.left+= 15; 
+        rect.top+=15;
+        rect.right-=15;
+        rect.bottom -=15;
+
+        SelectObject(hdc, GetStockObject(DEFAULT_GUI_FONT));
+        SetBkMode(hdc, TRANSPARENT);
+
+        if(text != NULL)
+        {
+            // 길면 줄을 바꿔서 씀 
+            DrawTextW(hdc, text, -1, &rect, DT_WORDBREAK);
+        }
+
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+
+    else if (msg == WM_TIMER)
+    {
+        // 10초 지나면 창 닫음 
+        KillTimer(hwnd, 1);
+        DestroyWindow(hwnd);
+        return 0;
+    }
+
+    else if (msg == WM_DESTROY)
+    {
+        // 창이 닫힌다면 메시지 반복도 끝남 
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
 // 팝업 스레드가 실행하는 함수
-// 확인을 누를 때까지 이 스레드만 멈추고, 타이머와 학습 이탈 감지는 계속 돌아감 
+// MessageBoxW대신 작은 창을 오른쪽 하단에 띄움. 10초 후 자동으로 닫힘 
+// 창이 닫힐 때까지 이 스레드만 일하고 타이머와 학습 이탈 감지는 계속 돌아감 
 static DWORD WINAPI ghost_popup_thread(LPVOID param)
 {
     wchar_t* wide_text = (wchar_t*)param;
+    WNDCLASSW wc = {0};
+    RECT work;
+    HWND hwnd;
+    MSG msg;
+    int x;
+    int y;
 
-    MessageBoxW(NULL, wide_text, L"0:Tracker GHOST", MB_OK | MB_ICONINFORMATION | MB_TOPMOST);
+   // 팝업 창의 종류 
+   wc.lpfnWndProc = ghost_popup_proc;
+   wc.hInstance = GetModuleHandleW(NULL);
+   wc.lpszClassName = L"GhostPopup";
+   wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+   wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+   RegisterClassW(&wc);
+
+   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+   x = work.right - GHOST_POPUP_W - 20;
+   y = work.bottom - GHOST_POPUP_H - 20;
+
+   // TOPMOST = 항상 위에 띄움
+   // TOOLWINDOW = 작업 표시줄에 나오지 않음 
+   // NOACTIVATE = 학습하던 창을 방해하지 않음 
+   hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"GhostPopup", L"0:Tracker GHOST", WS_POPUP | WS_BORDER, x, y, GHOST_POPUP_W, GHOST_POPUP_H, NULL, NULL, wc.hInstance, NULL);
+
+   if (hwnd == NULL)
+   {
+    free (wide_text);
+    return 0;
+   }
+
+
+   SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)wide_text);
+
+   ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+   UpdateWindow(hwnd);
+   // 타이머 시작 
+   SetTimer(hwnd, 1, GHOST_POPUP_MS, NULL);
+
+   // 창이 닫힐때까지 여기에서만 메세지 처리함 
+   while (GetMessageW(&msg, NULL, 0, 0) > 0)
+   {
+    TranslateMessage(&msg);
+    DispatchMessageW(&msg);
+   }
 
     // show_ghost_popup에서 malloc으로 받은 메모리를 다 사용한 후 돌려줌
     free(wide_text);
@@ -226,7 +319,7 @@ void show_ghost_popup(const char* text)
         return;
     }
 
-    // UTF-8 메세지를 MessageBoxW가 읽을 수 있는 윈도우용 문자열로 바꿈
+    // UTF-8 메세지를 윈도우가 인식할 수 있는 문자열로 바꿈 
     MultiByteToWideChar(CP_UTF8, 0, text, -1, wide_text, 256);
 
     // 새 스레드를 만들어서 ghost_popup_thread(wide_text)를 실행
