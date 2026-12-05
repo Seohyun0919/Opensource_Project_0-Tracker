@@ -1,4 +1,5 @@
 #include <string.h>
+#include <time.h> 
 #include <windows.h>
 
 #include "detect.h"
@@ -22,6 +23,12 @@ static char allow_keywords[2][KEYWORD_SIZE] = {"강의", "인강"};
 // 현재 공부하는 과목명 (소문자로 바꿔서 저장함)
 // 제목에 과목명이 있다면 학습으로 봄 
 static char subject_lower[SUBJECT_SIZE] ="";
+
+// 창 기록 저장용
+static char read_title[TITLE_SIZE] = ""; // detect_current_window가 방금 읽은 창 제목
+static char cur_title[TITLE_SIZE] = ""; // 현재 보고 있는 창 제목
+static char cur_switch_time[9] = ""; // 특정 창으로 바뀐 시각
+static int cur_start = -1; // 특정 창으로 바뀐 순간의 elapsed임 
 
 // 영문 대문자만 소문자로 바꿈
 // 예를 들어 창 제목에 YOUTUBE가 있어도 YouTube 키워드에 걸리게 함
@@ -68,9 +75,9 @@ int detect_current_window(void)
     // 창이 없거나 제목을 읽지 못하면 비교할 수 없으므로 여기서 끝냄
     // -1(학습) 대신 -2를 돌려줌 
     // 바탕화면, 작업 표시줄처럼 제목이 비어있는 창을 학습으로 인식하지 않고 바로 이전 상태로 이어가기 위함  
-    if (window == NULL ||
-        GetWindowTextW(window, wide_title, MAX_TITLE_LEN + 1) == 0)
+    if (window == NULL || GetWindowTextW(window, wide_title, MAX_TITLE_LEN + 1) == 0)
     {
+        read_title[0] = '\0';
         return -2;
     }
 
@@ -80,10 +87,16 @@ int detect_current_window(void)
     {
         return -1;
     }
-    if (strcmp(title, "0:Tracker WARNING") == 0)
+
+    // 경고창과 고스트 팝업창은 이전 상태 유지 
+    if (strcmp(title, "0:Tracker WARNING") == 0 || strcmp(title, "0:Tracker GHOST") == 0)
     {
         return -2;
     }
+
+    // 소문자로 바꾸기 전의 원래 제목을 기억함 
+    // 창 기록에 저장할 제목임 
+    strcpy(read_title, title);
 
     make_lower(title);
 
@@ -125,6 +138,48 @@ int detect_current_window(void)
     return -1;
 }
 
+// 현재 보고 있던 창의 기록을 window_log.txt에 한 줄 저장함
+// 창이 바뀌거나 학습이 끝날 때 부름 
+static void save_current_window(Session* rec, int elapsed)
+{
+    WindowLog log;
+
+    // 아직 기억한 창이 없다면 저장할 것은 없음 
+    if (cur_start < 0)
+    {
+        return;
+    }
+
+    strcpy(log.switch_time, cur_switch_time);
+    strcpy(log.window_title, cur_title);
+    log.stay_sec = elapsed - cur_start;
+
+    // 창이 바뀌는 순간 판정 그대로 사용함
+    // 이탈로 판정된 창이면 1임
+    // 5초 유예 안에 돌아와서 이탈로 세지 않은 창이면 0임
+    log.is_distract = was_distract;
+
+    // 0초 머문 창은 저장하지 않음 
+    if (log.stay_sec > 0)
+    {
+        saveWindowLog(rec->session_num, &log);
+    }
+}
+
+// 방금 창을 현재 보고 있는 창으로 기억함 
+static void remember_window(int elapsed)
+{
+    time_t now = time(NULL);
+    struct tm t;
+
+    // 현재 시각을 HH:MM:SS 형식으로 저장함 
+    localtime_s(&t, &now);
+    strftime(cur_switch_time, sizeof(cur_switch_time), "%H:%M:%S", &t);
+
+    strcpy(cur_title, read_title);
+    cur_start = elapsed;
+}
+
 void init_detect(void)
 {
     was_distract = 0;
@@ -133,6 +188,12 @@ void init_detect(void)
     distract_total = 0;
 
     last_index = -1;
+
+    // 창 기록 상태도 처음으로 바꿈 
+    read_title[0] = '\0';
+    cur_title[0] = '\0';
+    cur_switch_time[0] = '\0';
+    cur_start = -1;
 
     for (int i = 0; i < MAX_KEYWORDS; i++)
     {
@@ -167,6 +228,13 @@ void update_detect(Session* rec, int elapsed)
     make_lower(subject_lower);
     
     index = detect_current_window();
+
+    // 창이 바뀌었다면 직전 창을 저장하고 새 창을 기억함
+    if (cur_start < 0 || strcmp(read_title, cur_title) != 0)
+    {
+        save_current_window(rec, elapsed);
+        remember_window(elapsed);
+    }
 
     // 이탈 키워드 감지
     if (index >= 0)
@@ -227,4 +295,12 @@ int get_keyword_sec(int index)
         return 0;
 
     return keyword_sec[index];
+}
+
+// 학습이 끝날 때 한 번 부름
+// 마지막 창은 다음 창으로 바뀌지 않기 때문에 여기서 저장함 
+void finish_detect(Session* rec, int elapsed)
+{
+    save_current_window(rec, elapsed);
+    cur_start = -1;
 }

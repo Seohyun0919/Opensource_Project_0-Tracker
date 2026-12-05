@@ -4,7 +4,6 @@
 #define COMMON_H
 
 // 길이는 글자 수. 배열은 UTF-8 한글 3바이트 기준으로 잡음
-#define MAX_NAME_LEN        20
 #define MAX_SUBJECT_LEN     20
 #define MAX_TITLE_LEN       256
 #define MAX_KEYWORDS        20
@@ -21,7 +20,6 @@
 
 typedef struct {
     int session_num;
-    char user_name[MAX_NAME_LEN * 3 + 1];
     // YYYY-MM-DD
     char date[11];
     char subject[MAX_SUBJECT_LEN * 3 + 1];
@@ -81,6 +79,9 @@ int saveSubjects(char list[][MAX_SUBJECT_LEN * 3 + 1], int count);
 // 파일이 없으면 0점
 int loadPoints(void);
 int savePoints(int total_points);
+// 30일 지난 세션과 그 창 전환 기록을 지우고 남은 세션 번호를 1부터 다시 매김.
+// 시작할 때 다른 기록 함수보다 먼저 한 번만 부를 것. 지운 세션 수, 실패하면 -1
+int purgeOldRecords(void);
 
 void analyzeSession(int session_num, AnalysisResult* result);
 int getSubjectStudySec(const char* subject);

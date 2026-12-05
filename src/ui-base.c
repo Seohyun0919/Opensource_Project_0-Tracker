@@ -8,7 +8,7 @@
 #include "timer.h"
 #include "keyword.h"
 #include "point.h"
-
+#include "setup.h"
 
 int main() {
     SetConsoleOutputCP(65001);
@@ -48,19 +48,19 @@ int main() {
 
        if (menu == 1) {
             Session rec = {0};
+            
+            int resume = recover_ui(&rec);
 
-            system("cls");
-            input_plan(&rec);
-            if (feof(stdin) || ferror(stdin)) {
+            if (!resume && !setup_run(&rec)) {
                 break;
             }
 
-            study_ui(&rec);
+            study_ui(&rec, resume);
 
             result_ui(rec.subject, rec.goal_min,
                       rec.study_sec, rec.distract_sec, rec.distract_count,
                       earn(rec.study_sec), penalty(rec.distract_sec),
-                      0,point(rec.study_sec, rec.distract_sec));
+                      bonus(&rec), point(rec.study_sec, rec.distract_sec, bonus(&rec)));
         }
 
        else if (menu == 2) {
