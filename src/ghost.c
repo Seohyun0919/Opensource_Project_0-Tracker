@@ -7,9 +7,20 @@
 #define GHOST_CHEER_TEXT "최고 기록 때는 학습 이탈 중이었는데, 지금은 집중하고 있어요! 화이팅!"
 #define GHOST_PUSH_TEXT "최고 기록 때는 이 시간에 학습하고 있었어요. 다시 학습하러 가세요!"
 
-#define GHOST_POPUP_W 360 // 팝업 가로 크기
-#define GHOST_POPUP_H 90 // 팝업 세로 크기
+#define GHOST_POPUP_W 420 // 팝업 가로 크기
+#define GHOST_POPUP_PAD 16 // 테두리와 글자 사이 여백
+#define GHOST_POPUP_BORDER 3 // 테두리 두께 
+#define GHOST_POPUP_ROUND 20 // 모서리의 둥근 정도 
+#define GHOST_FONT_SIZE 24 // 글자 크기 
+#define GHOST_FONT_FILE L"fonts\\DungGeunMo.ttf" // 폰트 파일 위치
+#define GHOST_FONT_NAME L"DungGeunMo" // 폰트 이름 
 #define GHOST_POPUP_MS 10000 // 10초(10000ms) 뒤에 사라짐 
+
+// GUI 화면과 색을 맞춤
+#define GHOST_MAIN_COLOR RGB(142, 54, 80) // 테두리는 와인색
+#define GHOST_BG_COLOR RGB(249, 247, 246) // 배경은 연한 아이보리색
+#define GHOST_TEXT_COLOR RGB(46, 37, 40) // 글자는 진한 갈색 
+
 // 고스트 상태 
 static Session ghost_best; // 최고 기록 
 static int ghost_timeline[GHOST_MAX_MIN]; // 최고 기록의 1분 타임라인
@@ -17,7 +28,8 @@ static int ghost_min = 0; // 최고 기록이 몇 분인지
 static int has_ghost = 0; // 최고 기록이 있으면 1
 static int last_text = 0; // 마지막으로 띄운 메시지 (0= 없음, 1= 격려, 2= 자극)
 static int last_sec = -1; // 마지막으로 검사한 시각 
-static int last_distract_sec = 0; // 1초 전의 누적 이탈 시간 
+static int last_distract_sec = 0; // 1초 전의 누적 이탈 시간
+static HFONT ghost_font = NULL; // 팝업 글꼴  
 
 int build_timeline(const WindowLog list[], int count, int timeline[], int max_min)
 {
@@ -201,6 +213,19 @@ GhostResult finish_ghost(const Session* today)
     return result;
 }
 
+static HFONT get_ghost_font (void)
+{
+    if (ghost_font == NULL)
+    {
+        // 폰트 파일을 이 프로그램에서만 사용하도록 함. 별도의 설치 없음 
+        AddFontResourceExW(GHOST_FONT_FILE, FR_PRIVATE, 0);
+
+        ghost_font = CreateFontW(-GHOST_FONT_SIZE, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        NONANTIALIASED_QUALITY, DEFAULT_PITCH, GHOST_FONT_NAME); // 둥근모꼴 폰트 (픽셀 번지지 않도록)
+    }
+    return ghost_font;
+}
+
 static LRESULT CALLBACK ghost_popup_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     if (msg == WM_PAINT)
@@ -208,17 +233,37 @@ static LRESULT CALLBACK ghost_popup_proc(HWND hwnd, UINT msg, WPARAM wParam, LPA
         // 메시지 글자를 창 안에 작성하기 위해 
         PAINTSTRUCT ps;
         RECT rect;
+        HBRUSH bg_brush; // 배경 칠하는 붓 
+        HPEN border_pen; // 테두리 그려주는 펜 
+        HGDIOBJ old_brush; // 다 칠하고 되돌려 놓음 (원래 붓)
+        HGDIOBJ old_pen; // 원래 펜 
         HDC hdc = BeginPaint(hwnd, &ps);
         wchar_t* text  = (wchar_t*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
 
         GetClientRect(hwnd, &rect);
-        // 테두리 글자 사이의 여백
-        rect.left+= 15; 
-        rect.top+=15;
-        rect.right-=15;
-        rect.bottom -=15;
 
-        SelectObject(hdc, GetStockObject(DEFAULT_GUI_FONT));
+        // 정해둔 색과 함께 둥근 테두리를 그림 
+        bg_brush = CreateSolidBrush(GHOST_BG_COLOR);
+        border_pen = CreatePen(PS_INSIDEFRAME, GHOST_POPUP_BORDER, GHOST_MAIN_COLOR);
+        old_brush = SelectObject(hdc, bg_brush);
+        old_pen = SelectObject(hdc, border_pen);
+
+        RoundRect(hdc, 0, 0, rect.right, rect.bottom, GHOST_POPUP_ROUND, GHOST_POPUP_ROUND);
+
+        // 사용한 붓이랑 펜은 원래대로 돌린 후 지움 
+        SelectObject(hdc, old_brush);
+        SelectObject(hdc, old_pen);
+        DeleteObject(bg_brush);
+        DeleteObject(border_pen);
+
+        // 테두리 글자 사이의 여백
+        rect.left+= GHOST_POPUP_PAD; 
+        rect.top+= GHOST_POPUP_PAD;
+        rect.right-= GHOST_POPUP_PAD;
+        rect.bottom -= GHOST_POPUP_PAD;
+
+        SelectObject(hdc, get_ghost_font());
+        SetTextColor(hdc, GHOST_TEXT_COLOR);
         SetBkMode(hdc, TRANSPARENT);
 
         if(text != NULL)
@@ -256,27 +301,47 @@ static DWORD WINAPI ghost_popup_thread(LPVOID param)
     wchar_t* wide_text = (wchar_t*)param;
     WNDCLASSW wc = {0};
     RECT work;
+    RECT text_rect;
+    HDC hdc;
     HWND hwnd;
     MSG msg;
     int x;
     int y;
+    int height; // 팝업 세로 크기 
 
    // 팝업 창의 종류 
    wc.lpfnWndProc = ghost_popup_proc;
    wc.hInstance = GetModuleHandleW(NULL);
    wc.lpszClassName = L"GhostPopup";
-   wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+   wc.hbrBackground = NULL; 
    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
    RegisterClassW(&wc);
 
+   // 메세지를 줄 바꿈 하면 세로로 픽셀이 얼마나 필요한지 계산함
+   // 가로 = 팝업 가로 - 여백
+   text_rect.left = 0;
+   text_rect.top = 0;
+   text_rect.right = GHOST_POPUP_W - GHOST_POPUP_PAD * 2;
+   text_rect.bottom = 0;
+
+   hdc = GetDC(NULL);
+   SelectObject(hdc, get_ghost_font());
+   // 크기 계산
+   DrawTextW(hdc, wide_text, -1, &text_rect, DT_WORDBREAK | DT_CALCRECT);
+   ReleaseDC(NULL, hdc);
+
+   // 세로 = 글자 높이 + 여백 
+   height = text_rect.bottom + GHOST_POPUP_PAD * 2;
+
    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
    x = work.right - GHOST_POPUP_W - 20;
-   y = work.bottom - GHOST_POPUP_H - 20;
+   y = work.bottom - height - 20;
 
    // TOPMOST = 항상 위에 띄움
    // TOOLWINDOW = 작업 표시줄에 나오지 않음 
    // NOACTIVATE = 학습하던 창을 방해하지 않음 
-   hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"GhostPopup", L"0:Tracker GHOST", WS_POPUP | WS_BORDER, x, y, GHOST_POPUP_W, GHOST_POPUP_H, NULL, NULL, wc.hInstance, NULL);
+   hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"GhostPopup", L"0:Tracker GHOST", WS_POPUP, x, y, 
+    GHOST_POPUP_W, height, NULL, NULL, wc.hInstance, NULL);
 
    if (hwnd == NULL)
    {
@@ -284,6 +349,9 @@ static DWORD WINAPI ghost_popup_thread(LPVOID param)
     return 0;
    }
 
+
+   // 창 모양을 직사각형 말고 둥근 사각형으로 만드는 과정 
+   SetWindowRgn(hwnd, CreateRoundRectRgn(0, 0, GHOST_POPUP_W + 1, height + 1, GHOST_POPUP_ROUND, GHOST_POPUP_ROUND), TRUE);
 
    SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)wide_text);
 
@@ -370,6 +438,7 @@ int main(void)
 
     SetConsoleOutputCP(CP_UTF8); // 한글이 꺠지지 않기 위해서 출력을 UTF-8로 함 
 
+    
     printf("==================== 고스트 모드 ====================\n");
     
     // 최고 기록을 부른 후 타임라인을 보여줌 
