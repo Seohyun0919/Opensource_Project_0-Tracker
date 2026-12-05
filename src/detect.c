@@ -10,6 +10,17 @@
 // 과목명 하나를 담는 배열의 크기
 #define SUBJECT_SIZE (MAX_SUBJECT_LEN * 3 + 1)
 
+#define IDLE_LIMIT_SEC (5 * 60)
+#define IDLE_RESPONSE_SEC 15
+#define DISTRACT_HISTORY_SEC (IDLE_LIMIT_SEC + IDLE_RESPONSE_SEC + 1)
+
+static int idle_warning_requested_at = -1;
+static int idle_warning_shown_at = -1;
+static int idle_counted_until = -1;
+static int idle_extra_sec = 0;
+static int previous_keyword_total = 0;
+static int counted_second[DISTRACT_HISTORY_SEC];
+
 static int was_distract = 0;
 static int candidate_start = -1;
 static int last_sec = -1;
@@ -189,6 +200,17 @@ void init_detect(void)
 
     last_index = -1;
 
+    idle_warning_requested_at = -1;
+    idle_warning_shown_at = -1;
+    idle_counted_until = -1;
+    idle_extra_sec = 0;
+    previous_keyword_total = 0; 
+
+    for (int i = 0; i < DISTRACT_HISTORY_SEC; i++)
+    { 
+        counted_second[i] = -1;
+    }
+
     // 창 기록 상태도 처음으로 바꿈 
     read_title[0] = '\0';
     cur_title[0] = '\0';
@@ -200,6 +222,88 @@ void init_detect(void)
         keyword_sec[i] = 0;
         candidate_sec[i] = 0;
     }
+}
+
+static void update_idle_detect(Session* rec, int elapsed)
+{
+    // 기존 키워드 감지가 이번 검사에서 새로 집계한 초를 표시한다.
+    int keyword_total = rec->distract_sec;
+    int keyword_delta = keyword_total - previous_keyword_total;
+    previous_keyword_total = keyword_total;
+
+    for (int sec = elapsed - keyword_delta; sec < elapsed; sec++)
+    {
+        int slot = sec % DISTRACT_HISTORY_SEC;
+
+        if (counted_second[slot] == sec)
+        {
+            // 무입력으로 먼저 집계했던 초가 키워드 이탈로도 확정됐다.
+            idle_extra_sec--;
+        }
+
+        counted_second[slot] = sec;
+    }
+
+    int visible = is_warning_visible();
+
+    if (!visible)
+    {
+        if (idle_warning_shown_at >= 0)
+        {
+            idle_warning_requested_at = -1;
+            idle_warning_shown_at = -1;
+            idle_counted_until = -1;
+        }
+
+        LASTINPUTINFO input = {0};
+        input.cbSize = sizeof(input);
+
+        if (elapsed >= IDLE_LIMIT_SEC &&
+            (idle_warning_requested_at < 0 ||
+             elapsed - idle_warning_requested_at >= IDLE_RESPONSE_SEC) &&
+            GetLastInputInfo(&input) &&
+            GetTickCount() - input.dwTime >= IDLE_LIMIT_SEC * 1000UL)
+        {
+            warning();
+            idle_warning_requested_at = elapsed;
+        }
+    }
+    else if (idle_warning_requested_at >= 0)
+    {
+        if (idle_warning_shown_at < 0)
+        {
+            idle_warning_shown_at = elapsed;
+        }
+
+        if (elapsed - idle_warning_shown_at >= IDLE_RESPONSE_SEC)
+        {
+            if (idle_counted_until < 0)
+            {
+                idle_counted_until = idle_warning_shown_at - IDLE_LIMIT_SEC;
+
+                // 키워드 이탈이 이미 진행 중이면 횟수를 중복해서 올리지 않는다.
+                if (!was_distract)
+                {
+                    rec->distract_count++;
+                }
+            }
+
+            for (int sec = idle_counted_until; sec < elapsed; sec++)
+            {
+                int slot = sec % DISTRACT_HISTORY_SEC;
+
+                if (counted_second[slot] != sec)
+                {
+                    counted_second[slot] = sec;
+                    idle_extra_sec++;
+                }
+            }
+
+            idle_counted_until = elapsed;
+        }
+    }
+
+    rec->distract_sec += idle_extra_sec;
 }
 
 void update_detect(Session* rec, int elapsed)
@@ -286,6 +390,8 @@ void update_detect(Session* rec, int elapsed)
     {
         rec->distract_sec += elapsed - candidate_start;
     }
+
+    update_idle_detect(rec, elapsed);
 }
 
 // 해당 키워드의 누적 이탈 시간 반환

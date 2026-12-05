@@ -8,6 +8,12 @@
 
 // 경고창 중복 생성 방지
 static volatile LONG warning_open = 0;
+static volatile LONG warning_visible = 0;
+
+int is_warning_visible(void)
+{
+    return InterlockedCompareExchange(&warning_visible, 0, 0) != 0;
+}
 
 // GDI+ 이미지 자료형
 typedef void GpImage;
@@ -152,6 +158,7 @@ static LRESULT CALLBACK WarningWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
             DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY:
+            InterlockedExchange(&warning_visible, 0);
             warning_window = NULL;
             PostQuitMessage(0);
             return 0;
@@ -227,6 +234,7 @@ static DWORD WINAPI warningThread(LPVOID arg) {
             DeleteObject(region);
         }
         ShowWindow(warning_window, SW_SHOW);
+        InterlockedExchange(&warning_visible, 1);
         SetForegroundWindow(warning_window);
         UpdateWindow(warning_window);
     }
