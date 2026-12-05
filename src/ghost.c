@@ -7,11 +7,11 @@
 #define GHOST_CHEER_TEXT "최고 기록 때는 학습 이탈 중이었는데, 지금은 집중하고 있어요! 화이팅!"
 #define GHOST_PUSH_TEXT "최고 기록 때는 이 시간에 학습하고 있었어요. 다시 학습하러 가세요!"
 
-#define GHOST_POPUP_W 420 // 팝업 가로 크기
-#define GHOST_POPUP_PAD 16 // 테두리와 글자 사이 여백
+#define GHOST_POPUP_W 520 // 팝업 가로 크기
+#define GHOST_POPUP_PAD 20 // 테두리와 글자 사이 여백
 #define GHOST_POPUP_BORDER 3 // 테두리 두께 
 #define GHOST_POPUP_ROUND 20 // 모서리의 둥근 정도 
-#define GHOST_FONT_SIZE 24 // 글자 크기 
+#define GHOST_FONT_SIZE 32 // 글자 크기 
 #define GHOST_FONT_FILE L"fonts\\DungGeunMo.ttf" // 폰트 파일 위치
 #define GHOST_FONT_NAME L"DungGeunMo" // 폰트 이름 
 #define GHOST_POPUP_MS 10000 // 10초(10000ms) 뒤에 사라짐 
