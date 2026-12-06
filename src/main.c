@@ -52,6 +52,7 @@ static void header(const char* title) {
 static void load_font(void) {
     int chars[12000], n = 0;
     for (int i = 32; i <= 126; i++) chars[n++] = i;
+    chars[n++] = 0x00B7;
     for (int i = 0x3131; i <= 0x318E; i++) chars[n++] = i;
     for (int i = 0xAC00; i <= 0xD7A3; i++) chars[n++] = i;
 
